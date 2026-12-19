@@ -1,0 +1,223 @@
+# Changelog
+
+## 0.7.2 - 2026-12-19
+
+- **Expanded card dialog scrolls and says so.** The dialog body scrolls on its own (max height 600) with 18pt kept under the last element, so tall cards are no longer cut against the bottom edge. Because the host's bar only shows on hover, a card with charts, tables or a long program shows a "↓ Scroll for more" hint in the dialog header (`scrollHint` in both locales).
+- **Saved panel and DataTable footer use icon buttons** (copy, delete, previous, next, Copy CSV) with tooltips, so narrow panels no longer squeeze the title.
+- **`Steps` and `Timeline` rails** are centred between nodes with equal gaps.
+- **Cards no longer vanish when you type.** Writing in the composer used to remove the session's unanswered cards from the chat, including cards that only showed data (a forecast, a table). They now stay visible and lock instead, so late clicks still send nothing.
+- **Review fixes (external review, each finding verified):** UI strings that were fixed in Spanish (DataTable row count, DiffCard, ProductCard, Kanban, MultiSelect) now go through the locales; `Table` highlighting reads multi-group thousands, the Unicode minus and badge cells, ignores text with digits ("Tier 1") and the total row, and accepts only `min|max|rowmin|rowmax`; `num()` reads the Unicode minus; component cells get their own UI key; `Kanban` and `ProductCard` respect a locked card; the expand dialog detects `{card: true}` passed through a variable; the contract version announced to other plugins is 0.7.2.
+- **Skill aligned with the code:** a clear boundary with Rune UI, when to add a card and when not, one card per reply, prose length, self-contained `reply()` texts, `money()` format, missing helpers, components and aliases, and corrected claims (lock, `{id}`, `Slider`, `DataTable` options, `Status`).
+- **New light style: Mono Ink Light** (`mono-ink-light`), black ink on warm white paper, the light counterpart of Mono Ink. Tones and series checked at >= 5:1 against its background. 17 styles now.
+- **Skill renamed to `betterui`.** `skill/gptui/` is now `skill/betterui/` (frontmatter `name: betterui`). If you installed the old skill, copy the new folder to `~/.config/opencode/skills/betterui/` and delete `gptui`.
+- **Tables fill the card.** `Table` and `DataTable` with up to 4 columns no longer sit inside a
+  horizontal-scroll frame (which shrank them to their content and left a dead strip on the right);
+  they stretch to the full card width. Wider tables keep the scroll frame. The first column takes
+  the extra room, numeric columns stay compact, and the header row has a subtle fill.
+- **`Table` options:** `{striped, compact, total, highlight, caption}` (zebra rows, tighter rows,
+  total row styling, best-value highlighting per column or row, source caption). Numbers in
+  Spanish format (`$0,11`, `1.240,50`) are parsed correctly for highlighting.
+
+## 0.7.1 - 2026-12-18
+
+- **Expanded card dialog padding.** The expanded dialog (`renderExpandedDialog`) now pads its
+  content by 18pt like a boxed card, including saved cards opened from the Saved panel, so the
+  card and header no longer touch the dialog edges. A card that already draws its own box
+  (`{card: true}`) keeps its own padding and only the header gets the inset, avoiding double
+  padding. Tested in `test/behavior.js`.
+- **Saved panel and new-tab menu say BetterUI.** The panel title, mobile drawer title, tab title
+  and session-panel menu entry now use `savedPanelTitle` ("BetterUI" in both locales), while the
+  section inside the panel keeps `savedTitle` ("Saved" / "Guardadas"). Added `savedPanelTitle` to
+  `locales/en.json` and `locales/es.json` and covered it in `test/behavior.js`.
+
+## 0.7.0 - 2026-12-18
+
+- **Contract 1.22 (plugin 0.7.0).** `plugin.toml` moves to `contract = "1.22"` and version `0.7.0`;
+  `capabilities` stays `["server-write"]` because `Composer.Submitted` and the new `ui.*` components
+  need no extra capability. Docs now state the 1.22 contract requirement.
+- **`Slider` component.** `Slider(label, $var, min?, max?, step?, {showValue, size}?)` draws
+  `ui.slider`, bound to `$var`/`@var` like the other inputs; dragging updates a transient local
+  value so the thumb moves, and the binding is written only when the host reports `committed` (so
+  `@var` is not persisted on every drag tick). Locked cards disable it; without `ui.slider` a bound
+  slider falls back to `Stepper`. Added to the catalog, SKILL.md and README with an example.
+- **`Tabs` and `Disclosure`/`Panel`/`Accordion` stay on the same program syntax** but render with
+  `ui.tabs` and `ui.collapsible` (controlled through the existing `$tab` binding and local open
+  state, with the old segmented/chevron markup as fallback when the host lacks them). `ui.tabs`
+  changes are mapped from its `{value}` id back to the chosen tab label; `ui.collapsible`
+  `{open}` events keep the disclosure open state in `h.local`.
+- **`Markdown` links copy the URL.** `C.Markdown` passes `ui.markdown`'s new `onLink` handler and
+  calls the same copy path as `Link`/`Rich` (`h.copy(href)`), never opening a browser or panel.
+- **Free-text prompts retire old unanswered cards.** A guarded `Composer.Submitted` connection
+  marks `retired` the unanswered, non-transient, non-streaming cards of that session (and nothing
+  in other sessions or answered cards): retired cards stop rendering and ignore late actions.
+  Re-emitting the same program while streaming revives the block. Missing `Composer` service or
+  signal is tolerated.
+- Tests: `test/host.js` stubs the `Composer.Submitted` signal (and can omit the service) and
+  `test/behavior.js` covers Slider binding/commit, Tabs/Collapsible props and toggles, Markdown
+  `onLink` copy, and Composer submit retirement (including session isolation and answered cards).
+- **Rune 1.1.1 capability manifest.** `plugin.toml` now declares `capabilities = ["server-write"]`, needed
+  for the `Server.RequestAsync("POST", …/prompt)` that sends a card's answer back to the session. Rune 1.1.1
+  default-denies privileged capabilities to third-party plugins, so without it every answer/send failed at
+  runtime even while BetterUI showed as enabled. Reading messages and events (`Server.Resource`/`OnEvent`),
+  copying (`System.CopyText`; the `Clipboard` probe is optional), stores, `Images`, `Theme`, `App`,
+  `I18n`, `Toast`, `Contracts`, `Dialog`, `Popover`, `Layout` and `Console` need no capability; it uses no
+  Process, Http, Workspace write, Secrets, Browser/Embeds or Power access.
+- **Card actions: Expand / Pin / Copy program.** Every finished card gets a discreet
+  `ghost-muted` row under it (not while streaming, not inside the dialog). Expand opens the same
+  card with its state in a large dialog; Copy program exports the `<!--betterui … -->` transport.
+- **Pin and the Saved panel ("Guardadas").** Pin saves a snapshot (title, kind, code, public
+  `$vars`, theme, session, `createdAt`, secrets excluded) to the global `saved` store, deduped by
+  session + source block + code. The panel lists snapshots across chats with search and can open
+  them read-only, copy them as programs, or delete them; the saved/import commands open it.
+- **Import.** Paste a hidden comment, a ```ui``` fence or raw code, preview it locked and save it
+  into Guardadas; an invalid program is rejected with a message and saves nothing.
+- **Copy inside components.** `Code` gets a discreet copy icon (exact code). `DiffCard`'s header
+  copies a plain unified diff, and in the two-`Code` fallback each block copies only its side.
+  `DataTable` gets a footer **Copy CSV** button: header plus every filtered/sorted row (all pages)
+  as CRLF CSV with standard quoting. All copy paths probe a `Clipboard` service first, then
+  `System.CopyText`; with neither they show the "copy failed" toast instead of throwing.
+- Tests: `node test/behavior.js` covers the copy actions (Code, DiffCard unified diff, DataTable
+  CSV quoting/all rows, Clipboard-before-System probing and the no-clipboard fallback);
+  `node test/smoke.js` still renders every catalog program and presses every control.
+
+## 0.6.0 - 2026-12-13
+
+- **You pick the style, the model doesn't have to.** BetterUI has its own settings page (in the
+  settings sidebar) with a style for dark mode and one for light mode, and a gallery of the 16 styles,
+  each on its own background: click one to use it (Apple first). A theme the card
+  names still wins; a style of the other mode never applies. The model sees none of it, so styles
+  cost no context.
+
+## 0.5.0 - 2026-12-13
+
+- **Integrated in the chat, Apple style.** Cards no longer draw a box by default: the content flows
+  in the chat column under a hairline, with hierarchy from type size, weight and space. `{card: true}`
+  in Card's options brings back the boxed look. Notice is a tinted side bar instead of a filled box;
+  Sources read as footnotes; Metrics, List, Item, Accordion and Disclosure lose their own boxes;
+  choice options are flat until picked.
+- **Tables keep their box and never cut text:** cells wrap, columns have a minimum width and the
+  table scrolls sideways when it doesn't fit.
+- **Skill:** no card for simple answers (the date, a yes/no, one number); vary the visual per answer;
+  tables of up to 4 short columns.
+- **Muted palette:** status colors, chart series and the accent keep distinct hues but with lower
+  saturation (soft green, amber, coral, blue, violet), so bars and badges stop shouting.
+- **Eight new styles** (16 in total): `nordic-frost`, `mono-ink`, `ocean-deep`, `high-contrast`,
+  `paper-sepia`, `bauhaus`, `rose-quartz`, `desert-sand`. Designed with automated agents, reviewed by
+  two (uniqueness, color blindness, series spacing), contrast checked by script: state colors >= 4.5:1
+  and chart series >= 3:1 on their background.
+- Sixteen showcase programs in `test/programs/showcase-*.txt`, one per kind of answer (trend, ranking,
+  breakdown, comparison, process, status, decision, research, funnel, correlation, heatmap, weather,
+  products, booking form, kanban, diff).
+
+## 0.4.0 - 2026-12-11
+
+- **Skill: visual first.** The description now asks the model to load it for any reply with
+  results (findings, comparisons, numbers, rankings, steps, plans), and a new section maps each kind
+  of answer to a fitting visual instead of one fixed summary card, with 2–4 sentences of prose. Two
+  new examples (research verdict, comparison table) and two real model answers in `test/programs`.
+- Default palette is now Apple-style and minimal: system blue accent, system tints for
+  status and chart series, neutral glass with no colored wash, solid primary buttons (named
+  themes with two accents keep their gradient). Numbers in metrics and axes use the code font
+  (OpenMono in Rune).
+- **Conversations:** SKILL.md has 12 rules for multi-turn chats (what to do after a pick or a submit,
+  when not to draw a card, self-describing replies, no invented data), a section on silent syntax
+  errors, and three full conversation examples.
+- **Fix:** the Change button after an answer now shows (it read `answered.undo`, which nothing set),
+  so a pick can be corrected. `reset()` also reopens an answered card, and its button stays pressable.
+- **Fix:** numbers in local formats: "1.240,50" and "1,240.50" are 1240.5, "12,5" is 12.5 (a comma was
+  dropped, so "1,5" read as 15).
+- **Fix:** BarChart honours a series' color, as LineChart does.
+- Replies: `reply(text, "multi")` keeps the card open for more answers; the default stays one answer.
+- Locking is the same for every control: toggles, checkboxes, radios, steppers, checklists and
+  fields lock too once the card has answered.
+- Stable cards: `Card(..., {id: "trip"})` keeps the same card, and its state, across messages.
+- Shared state: `@name = expr` is shared by every card in the chat and saved per session.
+- Actions `toggleIn($list, value)` and `remove($list, value)`.
+- Validation: `Input`/`TextArea`/`Select`/`Stepper` take `{required, type, min, max, minLen, maxLen}`
+  with types email, url, number, password, search and hhmm. Invalid fields are drawn as invalid with a
+  message once touched, and a Form's Submit stays off until its required fields are valid.
+- `type: "password"` draws a secure field whose value is never written to the store.
+- New controls: `MultiSelect`, `Choice(..., {multi: true})` and `Wizard` (one step at a time,
+  validated before Next).
+- Themes: `Card(..., {theme: "neon-eva"})` with `neon-eva`, `crystal-fantasy`, `anime-pastel`,
+  `cyberpunk`, `terminal-retro` and `ghibli-sage`, plus `dark` and `light`. A theme for the other
+  mode falls back to the current one. Charts use the theme's background.
+- New charts: `StackedBarChart`, `FunnelChart`, `ScatterChart`, `Heatmap`.
+- New components: `Sources`, `Rich`, `DiffCard`, `DataTable` (search, sort, pages), `Video`,
+  `Carousel`, `ProductCard`, `Ticker`, `Weather`, `Kanban` (drag and drop).
+- New UI strings are translated (en, es).
+- Tests: `node test/smoke.js <opencode.d.ts>` renders every program in SKILL.md, README.md and
+  `test/programs/` with the real `init.js` on a fake host, checks every `ui.*` prop against the host
+  types and presses every control; `node test/behavior.js` checks the behaviour above.
+
+## 0.3.0 - 2026-12-10
+- Renamed to **BetterUI** (id `betterui`).
+- Works side by side with the built-in Rune UI, both on: programs go in a hidden `<!--betterui … -->`
+  comment and the card draws in the reply's footer (`session.message.footer`), so Rune UI keeps
+  ```` ```ui ```` outlines. With Rune UI off, BetterUI still takes ```` ```ui ```` fences as before.
+- The footer reads the whole turn: Rune draws one footer per turn, on its first assistant message,
+  while the program is usually in the last one. A reply newer than the cached message list makes
+  it read the list again, and a list still loading asks for a redraw (the host doesn't redraw a
+  footer when its resource lands).
+- Fix: Columns and Grid children fill their share (`cols`) instead of `w: 0`, which left BarList
+  rows without labels or bars; the donut's center value sits inside the ring (`pin`).
+- A program left in a ```` ```ui ```` fence while Rune UI owns it (older replies) also gets its card
+  in the footer, under the code Rune UI shows.
+- A turn also starts at a system message, as Rune counts it: a plugin's `Chat.send` (such as the
+  end-of-call post of another plugin) can land after one, and the card then showed in no footer.
+- Announces itself through `Contracts` (`betterui`), so other plugins can ask for a BetterUI card
+  instead of a Rune UI outline.
+- Fix: rendering and actions read `evaluateProgram`'s `{ env, ctx }` result (cards came out empty
+  and actions did nothing).
+- Fix: each block's renderer lives in a side map instead of on the block; the host refuses an
+  assignment that makes a cycle ("circular value"), which left every card blank.
+- Fix: `textAlign` uses `start`/`end` (the host refuses `left`/`right`); KeyValue rows, chart axes
+  and numeric table columns were dropped.
+
+## 0.2.1 - 2026-12-09
+
+- Cards actually render in the official app: Rune only hands plugins ```` ```ui ```` fences, so
+  ```` ```gptui ```` blocks always stayed code. Programs now go in ```` ```ui ````; a `ui` fence
+  without `name = …` lines is drawn as the native Rune UI outline (`ui.genUi`), so this plugin
+  replaces the built-in "Rune UI" one, which has to be turned off. The skill says so.
+
+## 0.2.0 - 2026-12-09
+
+Visual and interaction overhaul, toward ChatGPT-style interactive answers.
+
+- Own palette (`palette.js`), dark and light: a violet→blue accent instead of the app's warm
+  accent, glass cards and tiles (white or black at low alpha, a faint violet wash at the top) so
+  the conversation shows through, and modern series colors for charts.
+- Own controls in that palette: gradient primary buttons, glass secondary buttons, switch,
+  checkbox and radio rows.
+- Inline only: nothing opens a browser, a side panel or a viewer. `Link` and `open()` copy the
+  URL (with a toast); images expand in place on press, a Gallery shows the picked image above it.
+
+- Look: every surface is one card (surface-1, hairline border, radius 16) with an optional header
+  (title, subtitle, icon tile, badge), soft enter/layout motion (off under reduced motion), and a
+  shimmer skeleton while the fence streams.
+- Real charts drawn as themed SVG through `Images.FromSvg`: LineChart, AreaChart (smooth curves,
+  gradient fill, multi-series legend), BarChart (rounded bars, highlight), DonutChart, Gauge,
+  Sparkline; axis labels and legends stay native text.
+- Metrics with animated digits (`ui.metric`), delta chips and trend sparklines; Ring via
+  `ui.progressCircle`.
+- New parts: Choice/Option cards, Suggestions chips, Tabs, Accordion/Disclosure, Timeline, Steps
+  with progress, KeyValue, List/Item with icon, avatar or image, Badge/Status/Tags, Image/Gallery
+  with the host viewer, Quote, Link, Code (`ui.code` highlighting), Markdown (`ui.markdown`).
+- Forms bind to state: Input/TextArea/Select/Segmented/Radio/Toggle/Checkbox/Stepper/Checklist
+  read and write `$vars`, so `Submit(..., reply("…" + $x))` sends what the user filled in.
+- Replies lock the card: the picked option is highlighted, the rest dim, a "Sent: …" line shows,
+  and the state survives a restart (session store `blocks`). A code-block action resets a card.
+- Language: maps `{k: v}`, `a.b` / `a[i]`, single quotes, statements over several lines, trailing
+  comments, helpers (money, compact, pct, round, sum, avg, count, join, plural…), and the actions
+  toggle, push, open (http/https only), copy and seq.
+- Also renders ```` ```genui ```` fences. Unknown parts are left out silently instead of showing
+  a placeholder.
+- Ships `skill/gptui/SKILL.md` so models know the catalog.
+
+## 0.1.0 - 2026-12-08
+
+- Initial MVP: gptui fence renderer with a restricted statement language ($state, expressions,
+  set/reset/reply actions), a closed catalog mapped to native ui.* components, streaming tolerance,
+  local state per block, and reply actions handled through the session prompt API.
+- Only the JavaScript tree ships; current official Rune runs JavaScript plugins.

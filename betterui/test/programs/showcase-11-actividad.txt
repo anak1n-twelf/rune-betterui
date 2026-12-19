@@ -1,0 +1,7 @@
+# Pregunta: ¿A qué horas recibo más mensajes en la semana?
+# Texto: **Recibes más mensajes entre semana al mediodía (12–14h) y por la noche (21–23h), con pico el miércoles.** El fin de semana es mucho más tranquilo por la mañana y solo repunta el sábado por la noche.
+<!--betterui
+root = Card("Actividad semanal", "Mensajes por día y hora (ejemplo)", "chat", [punta, mapa])
+punta = Metrics([Metric("Hora punta", "12–14h"), Metric("Día punta", "Miércoles"), Metric("Pico", "38 mensajes")])
+mapa = Heatmap("Mensajes por franja", ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"], ["9–11h", "12–14h", "15–17h", "18–20h", "21–23h"], [[12, 28, 19, 14, 22], [14, 32, 21, 15, 24], [15, 38, 24, 16, 26], [13, 30, 20, 14, 23], [16, 27, 18, 20, 29], [4, 9, 14, 18, 25], [3, 7, 11, 12, 15]])
+-->

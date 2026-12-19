@@ -1,0 +1,6 @@
+$ok = false
+$precio = num("1.240,50")
+root = Card("Pago único", [m, act, ch], {id: "w2-pago"})
+m = Metrics([Metric("EU decimal", money(num("1.240,50"))), Metric("EU corto", money(num("12,5"))), Metric("US", money(num("1,240.50"))), Metric("Miles US", money(num("1,240")))])
+act = Actions([Button("Acepto", toggle($ok)), Button("Copiar precio", copy(str($precio))), Submit("Pagar una vez", reply("Pago confirmado: " + money($precio) + " ok=" + str($ok)))])
+ch = Choice("¿Confirmas el pago?", ["Sí, pagar", "Mejor no"])

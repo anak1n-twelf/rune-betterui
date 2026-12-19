@@ -1,0 +1,7 @@
+# Pregunta: ¿Qué cambió en mi archivo de configuración?
+# Texto: **Cambiaron 4 ajustes en config.json: timeout a 30 s, caché activado, tema oscuro y notificaciones nuevas.** El diff muestra el antes y el después línea a línea; el resumen inferior lista cada clave modificada.
+<!--betterui
+root = Card("config.json", "Cambios de configuración (ejemplo)", "settings", [diff, resumen])
+diff = DiffCard("config.json", "{\n  \"timeout\": 10,\n  \"cache\": false,\n  \"theme\": \"light\"\n}", "{\n  \"timeout\": 30,\n  \"cache\": true,\n  \"theme\": \"dark\",\n  \"notifications\": true\n}")
+resumen = KeyValue([["Timeout", "10 s → 30 s"], ["Caché", "false → true"], ["Tema", "Claro → oscuro"], ["Notificaciones", "Nuevas: activadas"]])
+-->

@@ -1,0 +1,25 @@
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: sh dev/check.sh
+      - name: Build the zip
+        run: |
+          ver=$(sed -n 's/^version = "\(.*\)"/\1/p' betterui/plugin.toml | head -1)
+          [ "v$ver" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match plugin.toml $ver"; exit 1; }
+          git archive --format=zip -o "betterui-$ver.zip" HEAD betterui
+          echo "VER=$ver" >> "$GITHUB_ENV"
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" "betterui-$VER.zip" --title "BetterUI $VER" --notes "See betterui/CHANGELOG.md."

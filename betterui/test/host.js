@@ -1,0 +1,113 @@
+// Fake Rune host for BetterUI tests: loads the real init.js, records ui.* calls, checks props
+// against the host's types (opencode.d.ts) and keeps every press handler.
+const fs = require("fs");
+const path = require("path");
+const ROOT = path.join(__dirname, "..");
+// ---- props per ui.* method, from the d.ts
+const dts = process.argv[2] || process.env.BETTERUI_DTS;
+let allowed = null;
+if (dts && fs.existsSync(dts)) {
+  const src = fs.readFileSync(dts, "utf8").split(/\r?\n/);
+  const ifaces = {};
+  for (let i = 0; i < src.length; i++) {
+    const m = /^(?:declare )?interface (\w+)(?:<[^>]*>)?(?: extends ([\w, <>]+))? \{/.exec(src[i]);
+    if (!m) continue;
+    const members = new Set(); let depth = 1;
+    for (let j = i + 1; j < src.length && depth > 0; j++) {
+      const line = src[j];
+      if (depth === 1) { const mm = /^    (?:readonly )?["']?([\w-]+)["']?\??\s*[:(]/.exec(line); if (mm) members.add(mm[1]); }
+      for (const ch of line.replace(/\/\/.*$/, "").replace(/"[^"]*"|'[^']*'|`[^`]*`/g, "")) { if (ch === "{") depth++; else if (ch === "}") depth--; }
+    }
+    ifaces[m[1]] = { members, ext: m[2] ? m[2].split(",").map((s) => s.trim().replace(/<.*$/, "")) : [] };
+  }
+  const resolve = (n, seen = new Set()) => { const f = ifaces[n]; if (!f || seen.has(n)) return new Set(); seen.add(n); const out = new Set(f.members); for (const e of f.ext) for (const k of resolve(e, seen)) out.add(k); return out; };
+  allowed = {};
+  const lib = src.findIndex((l) => /^interface UiLibrary \{/.test(l));
+  for (let j = lib + 1; j < src.length && !/^\}/.test(src[j]); j++) {
+    const mm = /^    (\w+)\((.*)$/.exec(src[j]); if (!mm) continue;
+    const set = allowed[mm[1]] || (allowed[mm[1]] = new Set());
+    for (const t of mm[2].match(/Ui\w*Props\b/g) || []) for (const k of resolve(t)) set.add(k);
+  }
+}
+
+// ---- fake ui
+const problems = [];
+const pressables = [];
+const isPlain = (v) => v && typeof v === "object" && !Array.isArray(v) && !v.__node;
+const ui = new Proxy({}, {
+  get(_, name) {
+    if (typeof name !== "string") return undefined;
+    return (...args) => {
+      if (allowed && !allowed[name]) problems.push(`ui.${name} does not exist in the host types`);
+      for (const a of args) if (isPlain(a)) {
+        if (allowed && allowed[name] && allowed[name].size) for (const k of Object.keys(a)) if (a[k] !== undefined && !allowed[name].has(k)) problems.push(`ui.${name}: unknown prop "${k}"`);
+        for (const k of ["onPress", "onChange", "onSubmit", "onToggle"]) if (typeof a[k] === "function") pressables.push({ name, k, fn: a[k], key: a.key });
+        if (a.textAlign && !["start", "center", "end"].includes(a.textAlign)) problems.push(`ui.${name}: textAlign "${a.textAlign}"`);
+      }
+      return { __node: name, args };
+    };
+  },
+});
+
+// ---- load the real init.js with a fake host
+const Module = require("module");
+const origLoad = Module._load;
+Module._load = function (req, parent, isMain) {
+  if (req === "@opencode/plugin") return { defineWindow: (fn) => fn };
+  if (req === "@opencode/ui") return ui;
+  return origLoad.apply(this, arguments);
+};
+function loadPlugin(opts) {
+  opts = opts || {};
+  for (const k of Object.keys(require.cache)) if (k.startsWith(ROOT) && !k.includes(path.sep + "test" + path.sep)) delete require.cache[k];
+  const factory = require(path.join(ROOT, "init"));
+  const reg = { blocks: [], slots: [], actions: [], settings: [], pills: [], pages: [], panels: [], dialogs: [], commands: [], menuItems: [] };
+  const prompts = [];
+  const copies = [];
+  const clipboardCopies = [];
+  const toasts = [];
+  const openedDialogs = [];
+  const openedPanels = [];
+  const submittedFns = [];
+  const store = {};
+  const named = {};
+  const services = {
+    Server: { RequestAsync: async (method, url, body) => { if (/\/prompt$/.test(url)) prompts.push(body && body.text); return {}; }, Resource: () => ({ Value: () => null, Loading: () => false }) },
+    Store: {
+      SessionValue: (name, def) => {
+        const box = name === "blocks" || name === "shared" ? store : (named["s:" + name] = named["s:" + name] || {});
+        let ver = 0; const cbs = [];
+        return { Get: (sid) => (box[sid] === undefined ? def : box[sid]), Set: (sid, v) => { box[sid] = JSON.parse(JSON.stringify(v)); ver++; for (const f of cbs) f(sid, v); }, Version: () => ver, Changed: { Connect: (f) => { cbs.push(f); return {}; } } };
+      },
+      Value: (name, def) => {
+        let ver = 0; const cbs = [];
+        return { Get: () => (named[name] === undefined ? def : named[name]), Set: (v) => { named[name] = v; ver++; for (const f of cbs) f(v); }, Version: () => ver, Changed: { Connect: (f) => { cbs.push(f); return {}; } } };
+      },
+    },
+    Theme: { IsDark: () => darkNow, Resolve: (t) => "#888888", Changed: { Connect: () => ({}) } },
+    Images: { FromSvg: () => "img", Create: () => "img", Release: () => {}, State: () => ({ status: "ready" }) },
+    System: opts.noSystemCopy ? {} : { CopyText: (s) => { copies.push(String(s)); } },
+    Clipboard: opts.clipboard ? { CopyText: (s) => { clipboardCopies.push(String(s)); }, SetText: (s) => { clipboardCopies.push(String(s)); } } : null,
+    Toast: { Success: (...a) => { toasts.push({ ok: true, args: a }); }, Error: (...a) => { toasts.push({ ok: false, args: a }); } },
+    Dialog: { Open: (id, props) => { openedDialogs.push({ id, props: props || {} }); }, Close: () => {} },
+    Layout: { OpenPanel: (id) => { openedPanels.push(id); }, TogglePanel: (id) => { openedPanels.push(id); }, PanelState: () => "closed" },
+    Composer: opts.noComposer ? null : { Submitted: { Connect: (f) => { submittedFns.push(f); return { Disconnect() {} }; } } },
+    I18n: null, App: null, Console: { Log() {}, Warn: (m) => pluginWarns.push(String(m)) }, Contracts: { Provide() {} },
+  };
+  const ctx = {
+    GetService: (n) => services[n] || null,
+    CreateSignal: () => ({ Version: () => 0, Fire: () => {} }),
+    CreateEditor: (s) => { let txt = (s && (s.Text || s.text || s.text)) || (typeof s === "string" ? s : ""); const cbs = []; return { Text: () => txt, SetText: (v) => { txt = String(v); for (const f of cbs) f(txt); }, Changed: { Connect: (f) => { cbs.push(f); return { Disconnect() {} }; } }, Focus() {}, Focused: () => false, Blur() {} }; },
+    AddCodeBlock: (d) => reg.blocks.push(d), AddSlot: (d) => reg.slots.push(d), AddCodeBlockAction: (d) => reg.actions.push(d),
+    AddSetting: (d) => reg.settings.push(d), AddComposerPill: (d) => reg.pills.push(d), AddSettingsPage: (d) => reg.pages.push(d),
+    AddPanel: (d) => reg.panels.push(d), AddDialog: (d) => reg.dialogs.push(d), AddCommand: (d) => reg.commands.push(d), AddMenuItem: (d) => reg.menuItems.push(d),
+  };
+  factory(ctx);
+  const submit = (ev) => { for (const f of submittedFns) f(ev); };
+  return { reg, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit };
+}
+let darkNow = true;
+const pluginWarns = [];
+const tick = () => new Promise((r) => setImmediate(r));
+
+module.exports = { loadPlugin, problems, pressables, pluginWarns, tick, setDark: (d) => { darkNow = d; }, ROOT };

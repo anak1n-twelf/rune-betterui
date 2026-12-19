@@ -1,0 +1,4 @@
+root = Card("Friday booking", [form])
+$people = 4
+$time = "20:00"
+form = Form([Stepper("People", $people, 1, 12), Segmented("Time", ["19:30", "20:00", "20:30"], $time), Actions([Submit("Request booking", reply("Booking request for Friday: " + $people + " people at " + $time))])])

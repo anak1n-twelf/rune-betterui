@@ -1,0 +1,8 @@
+# Pregunta: ¿Qué lenguajes de programación son los más usados en 2026?
+# Texto: **Python es el más usado en 2026, por delante de JavaScript y TypeScript.** Java y C# siguen presentes en las empresas, mientras Rust crece desde una base menor. La brecha entre los tres primeros es pequeña: la elección depende más del tipo de proyecto que del ranking.
+<!--betterui
+root = Card("Lenguajes más usados", "Uso declarado por desarrolladores (ejemplo)", "code", [ranking, nota, sug])
+ranking = BarList("% que lo usa", [["Python", 31], ["JavaScript", 29], ["TypeScript", 27], ["Java", 23], ["C#", 17], ["Rust", 12]])
+nota = Notice("No hay un único ganador", "La brecha entre los tres primeros es de solo 4 puntos", "info")
+sug = Suggestions(["Compara Python y Rust para datos", "¿Qué lenguaje aprender según mi proyecto?"])
+-->

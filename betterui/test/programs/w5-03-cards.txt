@@ -1,0 +1,6 @@
+root = Card("Tarjetas y tablero", [prod1, prod2, board, act])
+$tablero = [["Por hacer", ["Comprar dominio", "Revisar diseño"]], ["En curso", ["Montar la landing"]], ["Hecho", ["Elegir plantilla"]]]
+prod1 = ProductCard("Camiseta logo", "https://example.com/shirt.png", 29, 4.8, reply("Quiero la camiseta"))
+prod2 = ProductCard("Taza", "https://example.com/mug.png", "$14.50", [4.5, 212], Button("Añadir", reply("Añado la taza")))
+board = Kanban("Lanzamiento", [["Por hacer", ["Comprar dominio", "Revisar diseño"]], ["En curso", ["Montar la landing"]], ["Hecho", ["Elegir plantilla"]]], $tablero)
+act = Actions([Button("Avisar", reply("Tablero en marcha")), Button("Reiniciar", reset())])

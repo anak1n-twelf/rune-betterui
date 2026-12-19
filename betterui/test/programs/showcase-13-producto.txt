@@ -1,0 +1,9 @@
+# Pregunta: Recomiéndame unos auriculares con cancelación de ruido por menos de 300 €
+# Texto: **El Aurora ANC Pro es mi primera opción si prima el silencio: los tres modelos cancelan bien y quedan por debajo de 300 €.** El SonaQuiet 5 suena más cálido y el NordSound Max es el más económico; elige directamente desde cada tarjeta.
+<!--betterui
+root = Card("Auriculares con ANC", "Menos de 300 € (ejemplo)", [productos])
+productos = Section("Recomendados", [p1, p2, p3])
+p1 = ProductCard("Aurora ANC Pro", "https://example.com/aurora-anc-pro.png", "279 €", [4.8, 1243], Button("Elegir Aurora", reply("Elijo los Aurora ANC Pro de 279 € (ejemplo)")))
+p2 = ProductCard("SonaQuiet 5", "https://example.com/sonaquiet-5.png", "249 €", [4.6, 862], Button("Elegir SonaQuiet", reply("Elijo los SonaQuiet 5 de 249 € (ejemplo)")))
+p3 = ProductCard("NordSound Max", "https://example.com/nordsound-max.png", "199 €", [4.4, 517], Button("Elegir NordSound", reply("Elijo los NordSound Max de 199 € (ejemplo)")))
+-->

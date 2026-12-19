@@ -1,0 +1,6 @@
+root = Card("Elige con calma", [ms, ch, act])
+$extras = []
+$sel = []
+ms = MultiSelect("Extras", ["Wifi", "Desayuno", "Cuna"], $extras, {min: 1, max: 2})
+ch = Choice("¿Qué te apetece?", [Option("Playa", "Arena y sol", "globe"), Option("Museo", "Arte y café", "flask"), "Montaña"], {multi: true})
+act = Actions([Button("Añadir Museo", toggleIn($sel, "Museo"), "ghost"), Button("Quitar Wifi", remove($extras, "Wifi"), "ghost"), Submit("Enviar extras", reply("Extras: " + join($extras, " + ")))])

@@ -1,0 +1,4 @@
+$marked = false
+root = Card("Mapa de actividad", [chart, act])
+chart = Heatmap("Actividad", ["Lun", "Mar", "Mié", "Jue"], ["9h", "12h", "15h", "18h"], [[3, 7, 9, 5], [4, 9, 12, 6], [2, 6, 10, 8], [5, 11, 14, 7]])
+act = Actions([Button("Marcar", toggle($marked), "primary")])

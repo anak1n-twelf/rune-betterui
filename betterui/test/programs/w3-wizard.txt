@@ -1,0 +1,9 @@
+root = Card("Reserva", [wz])
+$paso = 0
+$name = ""
+$email = ""
+$day = "Hoy"
+$n = 2
+$zone = "Centro"
+$ok = false
+wz = Wizard("Reserva en tres pasos", [Step("Tus datos", [Input("Nombre", $name, "Tu nombre", {required: true, minLen: 2}), Input("Correo", $email, "tu@correo.com", {required: true, type: "email"})]), Step("Detalles", [Radio("Día", ["Hoy", "Mañana"], $day), Stepper("Personas", $n, 1, 8, 1, {required: true, min: 1, max: 8}), Select("Zona", ["Centro", "Playa"], $zone, {required: true})]), Step("Confirmar", [Checkbox("Acepto las condiciones", $ok), Text("Revisa todo y pulsa Enviar.")])], $paso, reply("Reserva: " + $name + " " + $email + " " + $day + " x" + $n))

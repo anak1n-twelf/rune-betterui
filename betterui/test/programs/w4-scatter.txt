@@ -1,0 +1,4 @@
+$marked = false
+root = Card("Nube de puntos", [chart, act])
+chart = ScatterChart("Altura y ventas", [Series("Norte", [[1, 12], [2, 19], [3, 24], [5, 31]], "success"), Series("Sur", [[1, 8], [2, 11], [4, 17], [6, 22]], "danger")])
+act = Actions([Button("Marcar", toggle($marked), "primary")])

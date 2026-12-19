@@ -1,0 +1,9 @@
+@destino = "Lisboa"
+@personas = 2
+@avisar = true
+@favoritos = ["Museo"]
+$extra = ""
+root = Card("Viaje compartido", "El estado de sesión se comparte entre tarjetas", [resumen, f, act], {id: "w2-viaje"})
+resumen = Text("Destino: " + @destino + " · Personas: " + str(@personas) + " · Favoritos: " + join(@favoritos) + " · Extra: " + $extra)
+f = Form("Datos", [Input("Destino", @destino, "Ciudad"), Input("Extra", $extra, "Opcional"), Stepper("Personas", @personas, 1, 6)])
+act = Actions([Button("Añadir Museo", toggleIn(@favoritos, "Museo")), Button("Quitar Museo", remove(@favoritos, "Museo")), Button("Una más", set(@personas, @personas + 1)), Button("Alternar avisos", toggle(@avisar)), Button("Añadir Mirador", push(@favoritos, "Mirador")), Button("Seguir respondiendo", reply("Viaje a " + @destino + " con " + str(@personas) + " personas", "multi"))])

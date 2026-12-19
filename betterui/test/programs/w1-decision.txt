@@ -1,0 +1,2 @@
+root = Card("Deployment strategy", "Choose one option", "rocket", [pick])
+pick = Choice([Option("Canary", "5% first, watch errors for 15 min", "flask"), Option("Blue-green", "Instant rollback, 2x capacity", "refresh"), Option("Rolling", "One pod at a time", "cube")])

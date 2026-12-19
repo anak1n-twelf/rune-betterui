@@ -1,0 +1,4 @@
+$marked = false
+root = Card("Embudo de conversión", [chart, act])
+chart = FunnelChart("De visita a pago", [["Visitas", 1000], ["Cuentas", 420], ["Prueba", 180], ["Pago", 64]])
+act = Actions([Button("Marcar", toggle($marked), "primary")])

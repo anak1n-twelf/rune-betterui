@@ -1,0 +1,8 @@
+# Pregunta: ¿Cómo renuevo el pasaporte en España?
+# Texto: **En España se renueva con cita previa, tu DNI en vigor y el pasaporte anterior, en un trámite presencial de 20-30 minutos.** Te llevas el pasaporte nuevo el mismo día, así que revisa tus datos antes de salir. Si caducó, la renovación se hace igual con tu DNI.
+<!--betterui
+root = Card("Renovar pasaporte", "España · plazos (ejemplo)", "file", [pasos, datos, aviso])
+pasos = Timeline([Event("Pedir cita previa", "Día 0", "Web o teléfono 060", "info"), Event("Preparar documentos", "Antes de la cita", "DNI y pasaporte anterior"), Event("Ir a la oficina", "Día de la cita", "Foto y huellas allí"), Event("Recoger pasaporte", "Mismo día", "Revisa tus datos nuevos", "success")])
+datos = KeyValue([["Dónde", "Oficina de expedición"], ["Tasa", "30 € · modelo 790"], ["Validez", "10 años · adultos"]])
+aviso = Notice("Documento caducado", "Renueva igual con tu DNI", "warning")
+-->

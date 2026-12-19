@@ -1,0 +1,7 @@
+# Pregunta: Organízame las tareas del lanzamiento
+# Texto: **El lanzamiento va encaminado: 2 tareas hechas, 2 en curso y 3 pendientes.** Arrastra las tarjetas entre columnas para actualizar el estado; lo crítico ahora es cerrar la landing y las notas de versión.
+<!--betterui
+root = Card("Lanzamiento", "Tareas por estado (ejemplo)", "rocket", [tablero])
+$board = [["Por hacer", ["Revisar precios", "Grabar demo", "Enviar nota a prensa"]], ["En curso", ["Landing de lanzamiento", "Notas de versión"]], ["Hecho", ["Elegir plantilla", "Reservar dominio"]]]
+tablero = Kanban([["Por hacer", ["Revisar precios", "Grabar demo", "Enviar nota a prensa"]], ["En curso", ["Landing de lanzamiento", "Notas de versión"]], ["Hecho", ["Elegir plantilla", "Reservar dominio"]]], $board)
+-->

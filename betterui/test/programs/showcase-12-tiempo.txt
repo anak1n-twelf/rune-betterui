@@ -1,0 +1,7 @@
+# Pregunta: ¿Qué tiempo hará este fin de semana en Valencia?
+# Texto: **En Valencia hará sol el sábado, con 25 °C de máxima, y el domingo estará más nublado y bajará a 23 °C.** No se espera lluvia y el viento será flojo, así que es un buen fin de semana para planes al aire libre.
+<!--betterui
+root = Card("Valencia · fin de semana", "Sábado y domingo (ejemplo)", "globe", [tiempo, detalle])
+tiempo = Weather("Valencia", 24, "Soleado", [["Sáb", 25, 17, "sol"], ["Dom", 23, 16, "nublado"]])
+detalle = KeyValue([["Lluvia", "Sin lluvia"], ["Viento", "Flojo · 12 km/h"], ["Sensación", "Agradable"]])
+-->

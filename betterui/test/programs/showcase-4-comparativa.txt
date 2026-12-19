@@ -1,0 +1,7 @@
+# Pregunta: ¿iPhone 17 o Pixel 10 para fotos?
+# Texto: **Para fotos, elige el Pixel 10: rinde mejor de noche, tiene zoom óptico dedicado y su IA edita mejor.** El iPhone 17 queda como opción si grabas mucho vídeo, porque ahí mantiene ventaja, pero en foto fija el Pixel gana en lo que más vas a usar.
+<!--betterui
+root = Card("iPhone 17 vs Pixel 10", "Fotos: noche, zoom e IA (ejemplo)", "photo", [veredicto, tabla])
+veredicto = Notice("Para fotos, el Pixel 10", "Mejor en noche, zoom e IA; quédate con el iPhone si prima el vídeo", "success")
+tabla = Table(["Aspecto", "iPhone 17", "Pixel 10"], [["Modo noche", "Muy bueno", "Excelente"], ["Retratos", "Natural y fiel", "Muy definido"], ["Zoom", "2x por recorte", "5x óptico"], ["Vídeo", "Referencia en 4K", "Bueno, un paso atrás"], ["Edición IA", "Clean Up útil", "Magic Editor"]])
+-->

@@ -1,0 +1,4 @@
+root = Card("This week's sales", "Monday to Sunday", "chart", [m, g, s])
+m = Metrics([Metric("Sales", money(48210), "+12%"), Metric("Orders", 1284, "+5%")])
+g = BarChart("By day", [["Mon", 52], ["Tue", 61], ["Fri", 81], ["Sun", 74]])
+s = Suggestions(["Which category led on Friday?"])

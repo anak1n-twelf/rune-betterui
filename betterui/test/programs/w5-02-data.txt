@@ -1,0 +1,5 @@
+root = Card("Datos", [tbl, tick, wea, act])
+tbl = DataTable("Ventas", ["Mes", "Ventas", "Estado"], [["Ene", 1200, Badge("ok", "success")], ["Feb", 980, Badge("baja", "danger")], ["Mar", 1450, Badge("ok", "success")], ["Abr", 860, "revisión"], ["May", 1320, Badge("ok", "success")]], {search: true, sort: true, pageSize: 2})
+tick = Ticker("AAPL", 232.5, 2.4, [210, 218, 215, 224, 229, 232], {name: "Apple Inc."})
+wea = Weather("Madrid", 21, "Despejado", [["Vie", 22, 14, "sol"], ["Sáb", 24, 15], ["Dom", 19, 12, "lluvia"]])
+act = Actions([Button("Actualizar", reply("Actualiza los datos"))])

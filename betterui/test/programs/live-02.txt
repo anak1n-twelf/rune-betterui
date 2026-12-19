@@ -1,0 +1,5 @@
+<!--betterui
+root = Card("Ciudades más pobladas de España", "Padrón INE a 01/01/2025", "globe", [ranking, src])
+ranking = BarList("Habitantes", [["1. Madrid", 3506730], ["2. Barcelona", 1731649], ["3. Valencia", 840792], ["4. Zaragoza", 693091], ["5. Sevilla", 689423]])
+src = Sources([["INE - Revisión del Padrón Municipal", "https://www.ine.es/dyngs/INEbase/es/operacion.htm?c=Estadistica_C&cid=1254736177011&menu=resultados&idp=1254734710990"], ["Ranking INE 01/01/2025", "https://www.enterat.com/actualidad/ciudades-mas-pobladas-espana.php"]])
+-->

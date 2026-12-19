@@ -1,0 +1,7 @@
+root = Card("Medios y fuentes", [rich, srcs, vid, car, diff, act])
+rich = Rich(["Empieza ", ["negrita", "strong"], ", sigue en ", ["cursiva", "em"], " con ", ["código", "code"], ", un ", ["enlace", "https://example.com/docs"], " y un ", ["aviso", "warning"], "."])
+srcs = Sources([["Example Docs", "https://example.com/docs", "La documentación oficial del producto."], ["Artículo de ejemplo", "https://blog.example.com/post", "Resumen breve de la fuente."]])
+vid = Video("https://example.com/clip.mp4", "Demo del producto", {muted: false, playing: false})
+car = Carousel([["https://example.com/a.png", "Primera foto"], ["https://example.com/b.png", "Segunda foto"], "https://example.com/c.png"], "Fotos")
+diff = DiffCard("src/x.js", "const a = 1\nconst b = 2\nconsole.log(a)", "const a = 1\nconst b = 3\nconsole.log(b)")
+act = Actions([Button("Copiar enlace", copy("https://example.com/docs")), Button("Responder", reply("Quiero ver el enlace"), "primary")])

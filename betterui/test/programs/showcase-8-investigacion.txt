@@ -1,0 +1,9 @@
+# Pregunta: ¿Es bueno el ayuno intermitente para perder peso?
+# Texto: **El ayuno 16:8 puede funcionar para perder peso, pero no mejor que una dieta continua equivalente.** Funciona cuando la ventana corta te ayuda a comer menos de forma sostenible.
+
+<!--betterui
+root = Card("Ayuno intermitente", "Evidencia resumida (ejemplo)", "flask", [verdict, facts, src])
+verdict = Notice("Puede ayudar; no es superior", "Si el 16:8 te permite un déficit sostenible, perderás parecido a una dieta continua", "info")
+facts = KeyValue([["Pérdida 8-12 sem.", "-3 a -5 kg"], ["Frente a dieta continua", "Similar"], ["Ventaja real", "Comer menos sin contar"], ["Riesgo típico", "Hambre semanas 1-2", "warning"]])
+src = Sources([["NEJM: ayuno intermitente 2020", "https://www.nejm.org/doi/full/10.1056/NEJMra1905136"], ["PMC: ayuno, salud y enfermedad", "https://pmc.ncbi.nlm.nih.gov/articles/PMC6373155/"]])
+-->

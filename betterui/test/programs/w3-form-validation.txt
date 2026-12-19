@@ -1,0 +1,16 @@
+root = Card("Alta validada", [f])
+$name = ""
+$email = ""
+$web = ""
+$age = ""
+$key = ""
+$q = ""
+$time = "09:30"
+$notes = ""
+$plan = ""
+$n = 2
+$notify = true
+$ok = false
+$day = "Hoy"
+$flags = [true, false]
+f = Form("Registro", [Input("Nombre", $name, "Tu nombre", {required: true, minLen: 3}), Input("Correo", $email, "tu@correo.com", {required: true, type: "email"}), Input("Web", $web, "https://ejemplo.com", {type: "url"}), Input("Edad", $age, "18", {type: "number", min: 18, max: 99}), Input("Clave", $key, "••••••", {required: true, type: "password", minLen: 6}), Input("Buscar", $q, "Buscar…", {type: "search"}), Input("Hora", $time, "09:30", {type: "hhmm"}), TextArea("Notas", $notes, "Escribe…", {maxLen: 120}), Select("Plan", ["Free", "Pro"], $plan, {required: true}), Stepper("Personas", $n, 1, 8, 1, {required: true, min: 1, max: 8}), Toggle("Avisos", $notify, "por email"), Checkbox("Acepto las condiciones", $ok), Radio("Día", ["Hoy", "Mañana"], $day), Checklist("Tareas", ["A", "B"], $flags), Actions([Button("Borrar correo", reset($email), "ghost"), Submit("Enviar", reply("Registro: " + $name + " " + $email + " " + $plan + " " + $n))])])

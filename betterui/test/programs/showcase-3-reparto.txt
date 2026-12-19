@@ -1,0 +1,7 @@
+# Pregunta: ¿En qué se me va el sueldo cada mes?
+# Texto: **Entre vivienda y comida se te va el 60 % del sueldo, y aun así ahorras 400 € cada mes.** El donut ordena el reparto de un vistazo y deja claro dónde recortar primero si quieres ahorrar más, sin tocar lo esencial.
+<!--betterui
+root = Card("Reparto del sueldo", "Datos del mes (ejemplo)", "chart", [reparto, resumen])
+reparto = DonutChart("Gasto por categoría", [["Vivienda", 800], ["Comida", 400], ["Ahorro", 400], ["Ocio", 240], ["Transporte", 160]], "2.000 €")
+resumen = KeyValue([["Sueldo neto", "2.000 €"], ["Ahorro", "400 € · 20 %"], ["Vivienda + comida", "1.200 € · 60 %"], ["Ocio + transporte", "400 € · 20 %"]])
+-->

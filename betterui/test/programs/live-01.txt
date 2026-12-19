@@ -1,0 +1,7 @@
+<!--betterui
+root = Card("MacBook Air M4 vs Pro M4", "Programar + vídeo ligero · precios de lanzamiento en EE. UU.", "chart", [verdict, t, bench, src])
+verdict = Notice("Elige el Air M4 bien configurado", "Mismo chip en ráfaga: pagas pantalla, puertos y refrigeración, no velocidad al programar", "success")
+t = Table(["", "Air M4 13\"", "Pro 14\" M4 base"], [["Chip", "M4 10 CPU / 8-10 GPU", "M4 10 CPU / 10 GPU"], ["Sostenido", "Sin ventilador, -15 a -25% al calentarse", "Ventilador, mantiene el ritmo"], ["Pantalla", "13,6\" 500 nits, 60 Hz", "14,2\" XDR 1000/1600 nits, 120 Hz"], ["Peso/batería", "1,24 kg · hasta 18 h", "1,55 kg · hasta 24 h vídeo"], ["Puertos/precio", "2× TB4 · desde 999 $", "3× TB4 + HDMI + SD · desde 1599 $"]])
+bench = BarList("Geekbench 6 multicore en ráfaga", [["Pro M4", 15114], ["Air M4", 14889]])
+src = Sources([["Specs Air M4 en Apple", "https://support.apple.com/en-us/122209"], ["Specs Pro M4 en Apple", "https://support.apple.com/en-us/121552"], ["Comparativa 2026", "https://www.cloudspress.com/macbook-air-m4-vs-macbook-pro-m4-full-comparison-and-2026-buying-advice/"]])
+-->

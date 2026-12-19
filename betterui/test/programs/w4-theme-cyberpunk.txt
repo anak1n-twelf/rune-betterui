@@ -1,0 +1,5 @@
+$marked = false
+root = Card("Cyberpunk", "Tema cyberpunk", [line, chart, act], {theme: "cyberpunk"})
+line = LineChart([["A", 3], ["B", 5], ["C", 4]])
+chart = BarChart("Barras", [["A", 40], ["B", 70], ["C", 55]], {highlight: "B"})
+act = Actions([Button("Marcar", toggle($marked), "primary")])

@@ -1,0 +1,9 @@
+@ciudad = "Madrid"
+@plan = "Pro"
+@okshare = true
+@tags = []
+$local = "base"
+root = Card("Sesión compartida", [f, t, act])
+f = Form("Estado de sesión", [Input("Ciudad", @ciudad, "Ciudad"), Select("Plan", ["Free", "Pro", "Team"], @plan), Segmented("Plan visible", ["Free", "Pro", "Team"], @plan), Toggle("Avisos", @okshare, "para todas las tarjetas"), Checkbox("Compartido", @okshare)])
+t = Text("Ciudad: " + @ciudad + " · Plan: " + @plan + " · Tags: " + join(@tags, "+") + " · Local: " + $local + " · Avisos: " + str(@okshare))
+act = Actions([Button("Tag A", toggleIn(@tags, "A")), Button("Tag B", push(@tags, "B")), Button("Quitar A", remove(@tags, "A")), Button("Borrar ciudad", set(@ciudad, "")), Button("Reset ciudad", reset(@ciudad)), Button("Reset local", reset($local)), Button("Reset tarjeta", reset()), Button("Responder varias veces", reply("Nota: " + @ciudad + " (" + @plan + ")", "multi")), Button("Responder una vez", reply("Nota única: " + @ciudad))])

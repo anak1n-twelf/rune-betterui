@@ -1,0 +1,5 @@
+$marked = false
+root = Card("Ventas apiladas", [stacked, bars, act])
+stacked = StackedBarChart("Ventas por canal", ["Ene", "Feb", "Mar"], [Series("Web", [40, 55, 48]), Series("Tienda", [25, 30, 42]), Series("Socios", [12, 18, 15], "success")])
+bars = BarChart("Barras por serie", ["Ene", "Feb", "Mar"], [Series("Web", [40, 55, 48], "success"), Series("Tienda", [25, 30, 42], "danger")])
+act = Actions([Button("Marcar", toggle($marked), "primary")])

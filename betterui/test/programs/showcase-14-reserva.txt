@@ -1,0 +1,9 @@
+# Pregunta: Resérvame mesa para cenar el viernes
+# Texto: **Te dejo la reserva del viernes lista para enviar: ajusta comensales y hora, escribe tu nombre y pulsa «Reservar mesa».** Al enviarla, tramito tu solicitud con esos datos; la confirmación llegará cuando responda el restaurante.
+<!--betterui
+root = Card("Mesa para cenar", "Viernes (ejemplo)", [form], {card: true})
+$comensales = 2
+$hora = "20:00"
+$nombre = ""
+form = Form([Stepper("Comensales", $comensales, 1, 8), Segmented("Hora", ["19:30", "20:00", "21:30"], $hora), Input("Nombre", $nombre, "Tu nombre", {required: true}), Actions([Submit("Reservar mesa", reply("Reserva para el viernes: nombre=" + $nombre + "; comensales=" + $comensales + "; hora=" + $hora))])])
+-->

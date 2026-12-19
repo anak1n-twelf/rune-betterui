@@ -1,0 +1,7 @@
+# Pregunta: ¿Dónde pierdo clientes en mi tienda online?
+# Texto: **Pierdes a la mayoría de clientes entre el carrito y el pago.** Es el tramo con mayor abandono proporcional del embudo, muy por encima del paso de pago a compra; ahí conviene revisar gastos de envío, registro obligatorio y métodos de pago.
+<!--betterui
+root = Card("Embudo de compra", "Últimos 30 días (ejemplo)", "chart", [embudo, nota])
+embudo = FunnelChart("Visita a compra", [["Visita", 5000], ["Carrito", 2800], ["Pago", 950], ["Compra", 700]])
+nota = Notice("Mayor abandono: carrito a pago", "Solo el 34% llega a pagar; revisa envío y registro", "warning")
+-->

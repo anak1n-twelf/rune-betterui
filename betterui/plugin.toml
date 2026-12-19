@@ -1,0 +1,34 @@
+#:schema ../plugin.schema.json
+id = "betterui"
+name = "BetterUI"
+version = "0.7.2"
+contract = "1.22"
+description = "Generative UI for Rune replies: a BetterUI program in a hidden <!--betterui --> comment renders under the reply as a native interactive card, side by side with the built-in Rune UI (metrics, real charts, tables, timelines, choice cards, suggestion chips and forms) with local state, and answers that come back as the user's next message."
+# Rune 1.1.1 default-denies privileged host capabilities. Only Server.RequestAsync("POST", .../prompt) needs
+# one: server-write. Server.Resource/OnEvent, Composer.Submitted, System.CopyText, Store, Images, Theme, App,
+# I18n, Toast, Contracts, Dialog, Popover, Layout and Console need none (the optional Clipboard probe is not a Rune service).
+capabilities = ["server-write"]
+
+[[stores]]
+name = "blocks"
+scope = "session"
+
+[[stores]]
+name = "saved"
+scope = "global"
+
+[[stores]]
+name = "shared"
+scope = "session"
+
+[[stores]]
+name = "style"
+scope = "session"
+
+[[stores]]
+name = "styleDark"
+scope = "global"
+
+[[stores]]
+name = "styleLight"
+scope = "global"

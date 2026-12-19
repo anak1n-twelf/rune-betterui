@@ -1,0 +1,11 @@
+# Pregunta: ¿Cómo van mis 4 proyectos?
+# Texto: **La web va al 85% y el informe anual está cerrado, pero la migración CRM está bloqueada al 30%.** La app móvil avanza al 60% sin bloqueos y la web solo espera revisión. Lo urgente es desbloquear el CRM antes de seguir avanzando.
+<!--betterui
+root = Card("Mis 4 proyectos", "4 proyectos (ejemplo)", "checklist", [resumen, proyectos])
+resumen = Metrics([Metric("Avance medio", "69%"), Metric("Completados", "1 de 4"), Metric("Bloqueados", "1")])
+proyectos = Section("Por proyecto", [filaWeb, filaApp, filaCRM, filaInforme])
+filaWeb = Row([Progress("Web corporativa", 85, "12 de 14 tareas", "warning"), Badge("En revisión", "warning")])
+filaApp = Row([Progress("App móvil", 60, "9 de 15 tareas", "info"), Badge("En curso", "info")])
+filaCRM = Row([Progress("Migración CRM", 30, "3 de 10 tareas", "danger"), Badge("Bloqueado", "danger")])
+filaInforme = Row([Progress("Informe anual", 100, "8 de 8 tareas", "success"), Badge("Completado", "success")])
+-->

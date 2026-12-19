@@ -1,0 +1,8 @@
+root = Card("Layout", "Todo junto", "cube", "Nuevo", [sec, cols, grid, tabs, acc, dis])
+sec = Section("Sección", [Text("Hola"), Divider(), Spacer()])
+cols = Columns([Text("A"), Text("B"), Text("C")])
+grid = Grid([Badge("1"), Badge("2", "success"), Badge("3", "danger"), Badge("4", "warning")], 2)
+tabs = Tabs(["Uno", "Dos"], [Text("Primera"), Text("Segunda")], $tab)
+$tab = 0
+acc = Accordion([Panel("Panel", Text("Dentro"), "sub")])
+dis = Disclosure("Más", Text("Oculto"))

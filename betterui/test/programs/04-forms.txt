@@ -1,0 +1,12 @@
+root = Card("Formulario", [f, ch, sg, act])
+$name = ""
+$plan = "Pro"
+$notify = true
+$size = "M"
+$n = 2
+$day = "Lun"
+$flags = [true, false]
+f = Form("Alta", [Input("Nombre", $name, "Tu nombre"), TextArea("Notas", $notes, "…"), Select("Plan", ["Free", "Pro"], $plan), Segmented("Talla", ["S", "M", "L"], $size), Radio("Día", ["Lun", "Mar"], $day), Toggle("Avisos", $notify, "por email"), Checkbox("Acepto", $ok), Stepper("Personas", $n, 1, 8), Checklist("Tareas", ["A", "B"], $flags), Actions([Submit("Enviar", reply("Alta: " + $name + " " + $plan + " " + $n))])])
+ch = Choice("Elige", [Option("Canary", "5% primero", "flask"), "Rolling"])
+sg = Suggestions(["¿Y ahora?", "Otra vez"])
+act = Actions([Button("Guardar", set($n, $n + 1), "primary"), Button("Toggle", toggle($notify), "ghost"), Button("Reset", reset(), "danger"), Button("Copiar", copy("hola"))])

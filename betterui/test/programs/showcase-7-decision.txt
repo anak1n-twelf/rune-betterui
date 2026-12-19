@@ -1,0 +1,7 @@
+# Pregunta: Quiero aprender a cocinar, ¿por dónde empiezo?
+# Texto: **Empieza con una práctica diaria corta y platos que repetirás.** Elige tu ruta y te preparo la primera semana según tu tiempo.
+
+<!--betterui
+root = Card("Aprender a cocinar", "Elige tu ruta (ejemplo)", "rocket", [pick])
+pick = Choice([Option("Básicos diarios", "15 min al día · 3 platos base", "checklist"), Option("Recetas guiadas", "30 min · plato completo guiado", "photo"), Option("Plan semanal", "Domingo · menú para la semana", "refresh")])
+-->

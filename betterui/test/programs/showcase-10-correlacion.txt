@@ -1,0 +1,7 @@
+# Pregunta: ¿Los portátiles más caros tienen mejor nota?
+# Texto: **No mucho: la nota sube con el precio hasta unos 900 € y después se estanca.** Hay modelos de gama media con puntuaciones casi iguales a los más caros, así que el sobrecoste ya no compra una mejora proporcional.
+<!--betterui
+root = Card("Precio vs nota", "12 portátiles (ejemplo)", "chart", [dispersion, nota])
+dispersion = ScatterChart("Precio (€) vs puntuación", [Series("Portátiles", [[399, 7.2], [529, 8.1], [649, 8.4], [749, 7.8], [899, 8.6], [999, 8.2], [1199, 8.8], [1399, 8.4], [1599, 9.0], [1899, 8.5], [2199, 9.1], [2499, 8.7]])])
+nota = Notice("Punto dulce: 800-1.200 €", "Desde ahí, pagar el doble apenas sube la nota", "info")
+-->

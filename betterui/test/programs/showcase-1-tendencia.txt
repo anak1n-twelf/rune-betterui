@@ -1,0 +1,7 @@
+# Pregunta: ¿Cómo ha evolucionado el precio medio del alquiler en Madrid en los últimos 12 meses?
+# Texto: **El precio medio del alquiler en Madrid subió un 6,8 % en 12 meses, hasta 1.720 € al mes.** El mayor avance se concentró entre febrero y junio, con una pausa en verano y un máximo en octubre. El gráfico muestra esa desaceleración final, menos visible en el dato anual.
+<!--betterui
+root = Card("Alquiler en Madrid", "Ene-Dic 2026, euros/mes (ejemplo)", "chart", [m, g])
+m = Metrics([Metric("Ahora", money(1720, "€"), "+6.8%"), Metric("Hace un año", money(1610, "€")), Metric("Máximo", money(1725, "€"), "+7.1%")])
+g = AreaChart("Precio medio", ["Ene", "Feb", "Mar", "Abr", "May", "Jun", "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"], [Series("Madrid", [1610, 1628, 1652, 1674, 1692, 1706, 1712, 1698, 1716, 1725, 1718, 1720])])
+-->
