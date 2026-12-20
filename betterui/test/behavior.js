@@ -304,6 +304,23 @@ const has = (tree, s) => textOf(tree).includes(s);
     const p = txt && txt.args.length === 2 ? txt.args[1] : {};
     ok(!!txt && txt.args.length === 2 && p.wrap === true && p.w === "full" && p.shrink === true,
       "Notice body merges props into 2-arg ui.text with wrap/full/shrink", JSON.stringify(txt && txt.args)); }
+  { const s = session();
+    const t = s.render('root = Card("Escena A", [Metrics([Metric("Coste", "≈$1.04"), Metric("Salida", "10,03 s · 1080p"), Metric("Generación", "58,8 s"), Metric("Peso", "11,47 MB")])])');
+    const metricRows = [...walk(t)].filter((n) => n.__node === "row" && /\.k\d+\.0\.r\d+$/.test(String(propsOf(n).key || "")));
+    const longMetric = [...walk(t)].find((n) => n.__node === "metric" && String(propsOf(n).text || "").includes("1080p"));
+    const shortMetric = [...walk(t)].find((n) => n.__node === "metric" && propsOf(n).text === "≈$1.04");
+    ok(metricRows.length === 2, "Metrics with 4 wide values wraps into 2 rows of 2", "rows=" + metricRows.length);
+    ok(!!longMetric && propsOf(longMetric).size < 24 && !!shortMetric && propsOf(shortMetric).size === 30,
+      "Long Metric value scales down while short value stays 30pt", JSON.stringify({ long: longMetric && propsOf(longMetric).size, short: shortMetric && propsOf(shortMetric).size })); }
+  { const s = session();
+    const rowsOf = (t) => [...walk(t)].filter((n) => n.__node === "row" && /\.k\d+\.0\.r\d+$/.test(String(propsOf(n).key || "")));
+    const t1 = s.render('root = Card("M1", [Metrics([Metric("A", 1), Metric("B", 2), Metric("C", 3), Notice("T", "a very long notice body")])])');
+    ok(rowsOf(t1).length === 1, "Metrics ignores non-Metric children when sizing value columns", "rows=" + rowsOf(t1).length);
+    const t2 = s.render('root = Card("M2", [Metrics([Metric("A", 1), "", Metric("B", 2), Metric("C", 3)])])');
+    const fillers = [...walk(t2)].filter((n) => /\.e\d+$/.test(String(propsOf(n).key || "")));
+    ok(fillers.length === 0, "Metrics children that draw nothing do not take a column", "fillers=" + fillers.length);
+    const t3 = s.render('root = Card("M3", [Metrics([Metric("A", 1), Metric("B", 2)])])');
+    ok(has(t3, "A") && has(t3, "B"), "Metrics renders its metrics"); }
   { const loaded = loadPlugin({ noComposer: true }); const cb = loaded.reg.blocks[0];
     let threw = false; try { const t = cb.render(null, { code: 'root = Card("NoC", [Text("ok")])', language: "ui", sessionId: "s1", streaming: false }); threw = !t; } catch (e) { threw = true; }
     ok(!threw, "plugin loads and renders without Composer service"); }

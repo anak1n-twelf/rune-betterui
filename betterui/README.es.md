@@ -14,7 +14,8 @@ Más capturas (tabla, tiempo, opciones, formulario, DataTable y ajustes) en el [
 ## Instalar
 
 1. Descarga `betterui-*.zip` de la [última versión](https://github.com/anak1n-twelf/rune-betterui/releases/latest) y
-   extrae la carpeta `betterui` en `%APPDATA%\rune-opencode\plugins\betterui` (o en la carpeta de `--plugin-dir`).
+   extráelo en `%APPDATA%\rune-opencode\plugins` (o en la carpeta de `--plugin-dir`), de modo que quede
+   `%APPDATA%\rune-opencode\plugins\betterui\plugin.toml`. El zip ya trae la carpeta `betterui`.
 2. Reinicia Rune y activa el plugin cuando lo pida. Requiere OpenCode Rune con contrato de plugins **1.22**.
 3. Enseña al modelo: copia `betterui/skill/betterui/` en `%USERPROFILE%\.config\opencode\skills\betterui\`. Sin la
    skill, el modelo no sabe que existe el comentario.

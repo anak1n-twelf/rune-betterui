@@ -1,7 +1,6 @@
-#:schema ../plugin.schema.json
 id = "betterui"
 name = "BetterUI"
-version = "0.7.2"
+version = "0.7.3"
 contract = "1.22"
 description = "Generative UI for Rune replies: a BetterUI program in a hidden <!--betterui --> comment renders under the reply as a native interactive card, side by side with the built-in Rune UI (metrics, real charts, tables, timelines, choice cards, suggestion chips and forms) with local state, and answers that come back as the user's next message."
 # Rune 1.1.1 default-denies privileged host capabilities. Only Server.RequestAsync("POST", .../prompt) needs

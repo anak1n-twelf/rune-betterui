@@ -67,9 +67,8 @@ catalog and what changed in each version.
 ## Install
 
 1. Download `betterui-*.zip` from the [latest release](https://github.com/anak1n-twelf/rune-betterui/releases/latest)
-   and extract the `betterui` folder to:
-   - `%APPDATA%\rune-opencode\plugins\betterui`
-   - or any folder you pass to `--plugin-dir`.
+   and extract it into `%APPDATA%\rune-opencode\plugins` (or any folder you pass to `--plugin-dir`). The zip already
+   contains the `betterui` folder, so you end up with `%APPDATA%\rune-opencode\plugins\betterui\plugin.toml`.
 2. Restart Rune and enable the plugin when it asks. Requires OpenCode Rune with plugin contract **1.22**.
 3. Teach the model: copy `betterui/skill/betterui/` to `%USERPROFILE%\.config\opencode\skills\betterui\`. Without the
    skill the model does not know the comment exists.
@@ -116,7 +115,7 @@ outside the folder, so they survive. See the [changelog](betterui/CHANGELOG.md) 
 | `betterui/` | The plugin: `plugin.toml`, JavaScript modules, locales, skill, tests, README (EN/ES), PRIVACY, CHANGELOG |
 | `betterui/init.js` | Registration, state, replies, card actions, Saved panel, dialogs, settings |
 | `betterui/components.js` | Every component of the catalog |
-| `betterui/lang.js` · `betterui/charts.js` · `betterui/palette.js` | Program parser and evaluator, SVG charts, the 16 styles |
+| `betterui/lang.js` · `betterui/charts.js` · `betterui/palette.js` | Program parser and evaluator, SVG charts, the 17 styles |
 | `betterui/skill/betterui/` | The skill that teaches the model the syntax |
 | `betterui/test/` | Offline test suites and sample programs |
 | `dev/check.sh` · `dev/check.ps1` | Offline checks · load the plugin in an isolated Rune instance |

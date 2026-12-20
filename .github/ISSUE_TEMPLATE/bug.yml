@@ -10,14 +10,14 @@ body:
     id: plugin-version
     attributes:
       label: BetterUI version
-      placeholder: "0.1.0"
+      placeholder: "0.7.3"
     validations:
       required: true
   - type: input
     id: rune-version
     attributes:
       label: OpenCode Rune version
-      placeholder: "1.13"
+      placeholder: "1.1.1"
     validations:
       required: true
   - type: input

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.3 - 2026-12-20
+
+- **Metrics with long values no longer overlap.** Long values ("10,03 s · 1080p") scale down from 30pt to 24 or 20pt, and a row of 3-4 wide values wraps into rows of two. Children that are not a `Metric` or that draw nothing no longer change the layout or take a column, and a malformed `Metric` no longer hides the whole row.
+- **`Status` blinks for the text too.** The dot blinks when the text or the tone says working, running, building, deploying, loading, syncing or in progress, as the skill says.
+- **Skill fixes:** `mono-ink-light` is listed as a light style, the `money()` format is described correctly (two decimals below 100), and `Stack` is listed as an alias of `Group`.
+- **Docs:** the install step says to extract the zip into the `plugins` folder (the zip already contains `betterui`); `plugin.toml` no longer points to a schema that is not in the zip.
+
 ## 0.7.2 - 2026-12-19
 
 - **Expanded card dialog scrolls and says so.** The dialog body scrolls on its own (max height 600) with 18pt kept under the last element, so tall cards are no longer cut against the bottom edge. Because the host's bar only shows on hover, a card with charts, tables or a long program shows a "↓ Scroll for more" hint in the dialog header (`scrollHint` in both locales).

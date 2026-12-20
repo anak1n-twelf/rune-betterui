@@ -894,7 +894,7 @@ function create(h) {
   C.Status = (a, path) => {
     const tn = toneOf(unbind(a[1]) !== undefined ? unbind(a[1]) : unbind(a[0]), "neutral");
     return ui.row({ key: path, gap: 6, align: "center" }, [
-      ui.box({ key: path + ".d", w: 7, h: 7, radius: 4, fill: tn.fg === "text-weak" ? "icon-weak" : tn.fg, loop: /work|run|build/i.test(str(unbind(a[1]))) ? "blink:1.2:0.35" : undefined }),
+      ui.box({ key: path + ".d", w: 7, h: 7, radius: 4, fill: tn.fg === "text-weak" ? "icon-weak" : tn.fg, loop: /work|run|build|deploy|load|sync|progress/i.test(str(unbind(a[1])) + " " + str(unbind(a[0]))) ? "blink:1.2:0.35" : undefined }),
       text(unbind(a[0]), { size: 12.5, weight: "medium", color: "text-base" }),
     ]);
   };
@@ -1052,42 +1052,63 @@ function create(h) {
     const label = typeof d === "number" ? (d > 0 ? "+" : "") + L.fmtNumber(d) + "%" : s.replace(/^-/, "−");
     return ui.text(label, { key, size: 12, weight: "semibold", color: tn.fg, tabular: true });
   }
-  function metricValue(v, key, style) {
-    const s = typeof v === "number" && Math.abs(v) >= 1000 ? group(v) : str(v);
-    const n = typeof v === "number" ? v : num((s.match(/-?[\d.,]+/) || ["0"])[0]);
-    return ui.metric(Object.assign({ key, value: n, text: s }, style || { size: 30, weight: "semibold", color: "text-strong", tabular: true, lineHeight: 34 }));
+  function metricText(v) {
+    return typeof v === "number" && Math.abs(v) >= 1000 ? group(v) : str(v);
   }
-  C.Metric = (a, path) => {
+  function metricSize(s, per) {
+    const len = str(s).length;
+    if (len >= 12 || (per >= 4 && len >= 9)) return { size: 20, lineHeight: 25 };
+    if (len >= 8 || (per >= 3 && len >= 7)) return { size: 24, lineHeight: 29 };
+    return { size: 30, lineHeight: 34 };
+  }
+  function metricValue(v, key, style, per) {
+    const s = metricText(v);
+    const n = typeof v === "number" ? v : num((s.match(/-?[\d.,]+/) || ["0"])[0]);
+    const sz = metricSize(s, per || 0);
+    return ui.metric(Object.assign({ key, value: n, text: s }, style || { size: sz.size, weight: "semibold", color: "text-strong", tabular: true, lineHeight: sz.lineHeight }));
+  }
+  function metricItem(a, path, per) {
     const ar = a.map(unbind);
     const delta = ar[2];
     const trend = Array.isArray(ar[3]) ? ar[3] : Array.isArray(ar[2]) ? ar[2] : null;
     const note = typeof ar[3] === "string" ? ar[3] : null;
-    const valueRow = [metricValue(ar[1], path + ".v")];
+    const valueRow = [metricValue(ar[1], path + ".v", null, per)];
     if (delta !== undefined && delta !== null && !Array.isArray(delta)) valueRow.push(deltaChip(delta, path + ".d"));
     const kids = [
       text(ar[0], S.eyebrow, { key: path + ".l", wrap: true, shrink: true }),
-      ui.row({ key: path + ".r", gap: 8, align: "center", wrap: true }, valueRow.filter(Boolean)),
+      ui.row({ key: path + ".r", gap: 8, align: "center", wrap: true, w: "full" }, valueRow.filter(Boolean)),
     ];
-    if (note) kids.push(text(note, S.caption, { key: path + ".n" }));
+    if (note) kids.push(text(note, S.caption, { key: path + ".n", wrap: true, shrink: true }));
     if (trend && trend.length > 1) {
       const svg = charts.sparkline({ values: trend.map(num), color: h.color(num(trend[trend.length - 1]) >= num(trend[0]) ? P.primary : P.danger), bg: P.chartBg });
       const id = h.svg(svg);
       if (id) kids.push(ui.image({ key: path + ".sp", image: id, w: 120, h: 36, fit: "contain", label: "trend" }));
     }
     return ui.col({ key: path, gap: 4, grow: 1, shrink: true, minW: 0 }, kids);
-  };
+  }
+  C.Metric = (a, path) => metricItem(a, path, 0);
   C.Stat = C.Metric;
   C.Metrics = (a, path) => {
-    const items = listOf(unbind(a[0]));
-    const nodes = items.map((x, i) => node(x, path + "." + i)).filter(Boolean);
-    const per = nodes.length <= 4 ? nodes.length : nodes.length === 6 ? 3 : 4;
+    const isMetric = (v) => isTable(v) && (v.comp === "Metric" || v.comp === "Stat");
+    const argsOf = (v) => (Array.isArray(v.args) ? v.args : []);
+    // Draw non-Metric children first so the ones that render nothing do not take a column.
+    const entries = listOf(unbind(a[0])).map((x, i) => {
+      const v = unbind(x);
+      return isMetric(v) ? { i, m: v } : { i, n: node(x, path + "." + i) };
+    }).filter((e) => e.m || e.n);
+    const maxLen = entries.reduce((m, e) => (e.m ? Math.max(m, metricText(unbind(argsOf(e.m)[1])).length) : m), 0);
+    // Avoid squeezing 3-4 wide monospace values onto one row where ui.metric overlaps neighbors.
+    let per = entries.length <= 4 ? entries.length : entries.length === 6 ? 3 : 4;
+    if (per >= 4 && maxLen >= 8) per = 2;
+    else if (per === 3 && maxLen >= 11) per = 2;
+    const nodes = entries.map((e) => (e.m ? metricItem(argsOf(e.m), path + "." + e.i, per) : e.n)).filter(Boolean);
     const rows = [];
     for (let i = 0; i < nodes.length; i += per) {
       const cells = nodes.slice(i, i + per);
       while (cells.length < per) cells.push(ui.box({ key: path + ".e" + (i + cells.length), grow: 1, w: 0 }));
-      rows.push(ui.row({ key: path + ".r" + i, gap: 32, w: "full" }, cells));
+      rows.push(ui.row({ key: path + ".r" + i, gap: 24, w: "full", align: "start", wrap: true }, cells));
     }
-    return col(path, 24, rows);
+    return col(path, 20, rows);
   };
   C.Stats = C.Metrics;
 

@@ -39,7 +39,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Composer = svc("Composer");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.7.2", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.7.3", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   let renderVersion = 0;
