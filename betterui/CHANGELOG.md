@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.7.5 - 2026-12-22
+
+- **Cards come back after a cold start.** A message read that failed because the local server was not up yet is now
+  tried again, later each time, and when the server connects.
+
 ## 0.7.4 - 2026-12-21
 
 - **Tables are solid.** `Table`, `DataTable`, `Weather`, `Ticker`, `ProductCard` and `DiffCard` each sit on one opaque surface in the chosen style's own background, so a photo wallpaper (Minimal Pond) no longer washes them out. The card itself stays flat in the chat, with no box around it.

@@ -427,6 +427,16 @@ const has = (tree, s) => textOf(tree).includes(s);
     const sec = [...walk(pt)].find((n) => propsOf(n).key === "betterui.saved.title");
     ok(!!sec && textOf(sec) === "Saved", "saved section keeps its internal Saved title", sec ? textOf(sec) : "missing");
     ok(enL.savedPanelTitle === "BetterUI" && esL.savedPanelTitle === "BetterUI" && enL.savedTitle === "Saved" && esL.savedTitle === "Guardadas", "en/es locales carry panel and section titles"); }
+  // ---- rune-betterui#1: a message read that fails on a cold start is read again
+  { const versions = [];
+    const list = [{ id: "a1", role: "assistant", text: '<!--betterui\nroot = Card("Frio", [])\n-->' }, { id: "u1", role: "user", text: "hola" }];
+    let up = false;
+    const s = loadPlugin({ resource: (url, v) => { versions.push(v); return up ? { status: "ready", json: list } : { status: "error" }; } });
+    const footer = s.reg.slots[0];
+    ok(footer.render({}, { sessionId: "s1", messageId: "a1" }) === null, "no card while the server is down");
+    up = true;
+    const card = footer.render({}, { sessionId: "s1", messageId: "a1" });
+    ok(!!card && versions[1] !== versions[0], "a failed read is asked again under a new version", versions.join(" ")); }
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

@@ -39,7 +39,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Composer = svc("Composer");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.7.4", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.7.5", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   let renderVersion = 0;
@@ -913,6 +913,23 @@ module.exports = plugin.defineWindow((ctx) => {
     const go = () => { redrawQueued = false; bump(); };
     try { if (typeof task !== "undefined" && task.delay) task.delay(0.5, go); else go(); } catch (e) { go(); }
   }
+  // A read that failed (the local server not up yet on a cold start) stays failed until its version changes, and a
+  // restored chat may see no event that changes it: read again, later each time.
+  const failures = new Map();
+  let retryQueued = false;
+  function retry(sid) {
+    if (retryQueued) return;
+    const n = failures.get(sid) || 0;
+    if (n >= 8) return;
+    failures.set(sid, n + 1);
+    retryQueued = true;
+    const go = () => { retryQueued = false; listTick++; bump(); };
+    try { if (typeof task !== "undefined" && task.delay) task.delay(Math.min(30, Math.pow(2, n)), go); else go(); } catch (e) { go(); }
+  }
+  // The server coming up also reads again, with a fresh allowance.
+  try {
+    if (Server && Server.Connected && typeof Server.Connected.Connect === "function") Server.Connected.Connect(() => { failures.clear(); tick(); });
+  } catch (e) { warn("connected", e); }
   try {
     if (Server && Server.OnEvent) {
       for (const ev of ["message.", "session.idle", "session.execution."]) {
@@ -963,7 +980,7 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!Server || !sid || !mid) return [];
     let res;
     try { res = Server.Resource("/api/session/" + Server.EncodeUri(sid) + "/message?limit=100&order=desc", "betterui:" + listTick); } catch (e) { warn("messages", e); return []; }
-    if (!res || res.status === "error") return [];
+    if (!res || res.status === "error") { retry(sid); return []; }
     if (!res.json) {
       // Still loading: the footer isn't drawn again when it lands, so ask for a redraw.
       const n = waiting.get(sid) || 0;
@@ -971,6 +988,7 @@ module.exports = plugin.defineWindow((ctx) => {
       return [];
     }
     waiting.delete(sid);
+    failures.delete(sid);
     let list = res.json.data && typeof res.json.data === "object" ? res.json.data : res.json;
     list = Array.isArray(list) ? list : Object.values(list || {});
     const at = list.findIndex((m) => idOf(m) === mid);

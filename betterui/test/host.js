@@ -72,7 +72,7 @@ function loadPlugin(opts) {
   const store = {};
   const named = {};
   const services = {
-    Server: { RequestAsync: async (method, url, body) => { if (/\/prompt$/.test(url)) prompts.push(body && body.text); return {}; }, Resource: () => ({ Value: () => null, Loading: () => false }) },
+    Server: { EncodeUri: encodeURIComponent, RequestAsync: async (method, url, body) => { if (/\/prompt$/.test(url)) prompts.push(body && body.text); return {}; }, Resource: opts.resource || (() => ({ Value: () => null, Loading: () => false })) },
     Store: {
       SessionValue: (name, def) => {
         const box = name === "blocks" || name === "shared" ? store : (named["s:" + name] = named["s:" + name] || {});
