@@ -14,11 +14,11 @@ const S = Object.freeze({
   body: Object.freeze({ size: 13.5, color: "text-base", lineHeight: 20, wrap: true }),
   strong: Object.freeze({ size: 13.5, weight: "medium", color: "text-strong", lineHeight: 20, wrap: true }),
   muted: Object.freeze({ size: 12, color: "text-weak", lineHeight: 16, wrap: true }),
-  caption: Object.freeze({ size: 11, color: "text-weaker", lineHeight: 14, wrap: true }),
-  eyebrow: Object.freeze({ size: 11, weight: "semibold", color: "text-weaker", tracking: 0.6 }),
+  caption: Object.freeze({ size: 11.5, color: "text-weak", lineHeight: 15, wrap: true }),
+  eyebrow: Object.freeze({ size: 11, weight: "semibold", color: "text-weak", tracking: 0.6 }),
   label: Object.freeze({ size: 12, weight: "medium", color: "text-base" }),
   mono: Object.freeze({ size: 12, color: "text-base", mono: true }),
-  axis: Object.freeze({ size: 10.5, color: "text-weaker", tabular: true, mono: true, noWrap: true }),
+  axis: Object.freeze({ size: 10.5, color: "text-weak", tabular: true, mono: true, noWrap: true }),
   big: Object.freeze({ size: 26, weight: "semibold", color: "text-strong", tabular: true, mono: true, lineHeight: 30 }),
   // Apple scale (SPEC-apple): verdict, metric figure, notes/sources and domain.
   verdictTitle: Object.freeze({ size: 16, weight: "semibold", color: "text-strong", wrap: true }),
@@ -132,7 +132,9 @@ function create(h) {
   const ui = h.ui;
   const t = (k, vars) => h.t(k, vars);
   const text = (v, style, extra) => {
-    const props = extra ? Object.assign({}, style, extra) : style;
+    let props = extra ? Object.assign({}, style, extra) : style;
+    // Over a photo the host's quiet greys get lost: same hierarchy, one step lighter.
+    if (P.photo && props && (props.color === "text-weak" || props.color === "text-weaker")) props = Object.assign({}, props, { color: P.quiet });
     if (props && (props.noWrap || props.truncate) && props.wrap) {
       const p = Object.assign({}, props);
       delete p.wrap;
@@ -159,6 +161,15 @@ function create(h) {
     return out;
   }
   function col(key, gap, kids, extra) { return ui.col(Object.assign({ key, gap, w: "full" }, extra || {}), kids); }
+  // One surface at most: inside a pane (a {card: true} card, the expand dialog) a component's own box
+  // goes away and its content sits straight on the pane, set apart by space and hairlines.
+  let inPane = false;
+  function shell(props) {
+    if (!inPane) return props;
+    const p = Object.assign({}, props);
+    for (const k of ["radius", "border", "fill", "pad", "px", "py", "clip"]) delete p[k];
+    return p;
+  }
   function fade(extra) { return Object.assign({ enter: "fade", exit: "fade" }, extra || {}); }
 
   // Discreet copy actions (Code / DiffCard / DataTable CSV): same ghost-muted small iconButton
@@ -254,10 +265,10 @@ function create(h) {
     if (!labels.length) return null;
     const every = Math.max(1, Math.ceil(labels.length / 8));
     if (centered) {
-      return ui.row({ key, w: "full" }, labels.map((l, i) => ui.text(i % every === 0 ? l : "", S.axis, { key: key + "." + i, grow: 1, w: 0, shrink: true, textAlign: "center", truncate: true })));
+      return ui.row({ key, w: "full" }, labels.map((l, i) => text(i % every === 0 ? l : "", S.axis, { key: key + "." + i, grow: 1, w: 0, shrink: true, textAlign: "center", truncate: true })));
     }
     const shown = labels.filter((_, i) => i % every === 0 || i === labels.length - 1);
-    return ui.row({ key, w: "full", justify: "between" }, shown.map((l, i) => ui.text(l, S.axis, { key: key + "." + i })));
+    return ui.row({ key, w: "full", justify: "between" }, shown.map((l, i) => text(l, S.axis, { key: key + "." + i })));
   }
 
   // The y axis (top and bottom values) beside the plot, the x labels under it, inset by the axis.
@@ -476,7 +487,7 @@ function create(h) {
     const kids = [];
     if (hasTitle) kids.push(text(a[0], S.heading, { key: path + ".t" }));
     kids.push(ui.row({ key: path + ".ch", w: "full", pl: inset, gap: 0 }, colLabels.map((l, i) =>
-      ui.text(l, S.axis, { key: path + ".c" + i, grow: 1, w: 0, shrink: true, textAlign: "center", truncate: true }))));
+      text(l, S.axis, { key: path + ".c" + i, grow: 1, w: 0, shrink: true, textAlign: "center", truncate: true }))));
     const yLabels = ui.col({ key: path + ".rl", w: 64, h: "full", justify: "between", align: "end" },
       rowLabels.map((l, i) => text(l, S.axis, { key: path + ".r" + i, textAlign: "end", truncate: true })));
     kids.push(ui.row({ key: path + ".mr", w: "full", gap: 8, align: "stretch" }, [
@@ -506,8 +517,12 @@ function create(h) {
     // No fill/border by default: options sit in the chat column, separated by the
     // stack gap (and a hover/press tint only). A chosen option opts back into
     // fill P.primarySoft + border P.primary via `extra` at the call site.
+    // On a pane they line up with the rest of the content, told apart by hairlines.
+    const quiet = inPane && !(extra && extra.fill);
+    const ruled = quiet && !/\.0$/.test(key);
     return ui.frame(Object.assign({
-      key, direction: "row", gap: 12, align: "center", w: "full", px: 14, py: 12, radius: 12,
+      key, direction: "row", gap: 12, align: "center", w: "full", px: quiet ? 2 : 14, py: 12, radius: quiet ? undefined : 12,
+      borderSides: ruled ? [1, 0, 0, 0] : undefined,
       hover: P.hover, press: P.press, hoverGroup: true,
       role: "button", focusable: true, onPress, pressScale: 0.985,
     }, extra || {}), kids);
@@ -521,7 +536,7 @@ function create(h) {
         key: key + "." + i, h: 22, px: 10, radius: 6, center: true, fill: on ? P.track : undefined,
         hover: on ? undefined : P.hover, role: "tab", selected: on, focusable: !disabled, disabled: !!disabled,
         onPress: () => onPick(str(it)), layout: true,
-      }, [ui.text(str(it), { size: 12, weight: on ? "medium" : "regular", color: on ? "text-strong" : "text-weak", noWrap: true })]);
+      }, [ui.text(str(it), { size: 12, weight: on ? "medium" : "regular", color: on ? "text-strong" : P.quiet, noWrap: true })]);
     }));
   }
 
@@ -542,6 +557,13 @@ function create(h) {
     return ed;
   }
 
+  // The native field paints an app background, which a photo wallpaper shows through at full
+  // strength. Over a photo the field goes bare inside a solid tile.
+  function fieldNode(props) {
+    if (!P.photo) return ui.field(props);
+    return ui.frame({ key: props.key + ".w", w: "full", direction: "col", radius: 8, fill: P.tile, border: props.invalid ? P.danger : P.lineStrong, px: 10, py: 5 },
+      [ui.field(Object.assign({}, props, { variant: "bare" }))]);
+  }
   function fieldLabel(label, key) { return label ? text(label, S.label, { key }) : null; }
 
   // ---------------------------------------------------------------- form helpers (W3)
@@ -697,7 +719,7 @@ function create(h) {
   // Layout ------------------------------------------------------------------
   C.Surface = (a, path) => {
     // Card(..., {theme: "neon-eva", id: "viaje", card: true}): a trailing options map is
-    // consumed here, never drawn. `card: true` alone keeps the boxed look (SPEC-apple §1).
+    // consumed here, never drawn. `card: true` puts the whole card on one surface.
     const args = (a || []).slice();
     let themeName = null;
     let cardBox = false;
@@ -714,9 +736,15 @@ function create(h) {
       // Card(title, subtitle, icon, badge, [kids]): an unknown icon name is dropped, never shown as text.
       if (tl.rest.length > 1 && typeof unbind(tl.rest[0]) === "string") icon = unbind(tl.rest.shift());
       if (tl.rest.length > 1 && typeof unbind(tl.rest[0]) === "string") badge = unbind(tl.rest.shift());
+      // The expand dialog is already a surface.
+      const pane = !h.flat && cardBox;
+      const before = inPane;
+      inPane = pane || !!h.flat;
       const kids = [];
-      if (tl.title) kids.push(header(tl.title, tl.subtitle, icon, badge, path + ".h"));
-      for (const x of tl.rest) kids.push(...kidsOf(x, path + ".k" + kids.length));
+      try {
+        if (tl.title) kids.push(header(tl.title, tl.subtitle, icon, badge, path + ".h"));
+        for (const x of tl.rest) kids.push(...kidsOf(x, path + ".k" + kids.length));
+      } finally { inPane = before; }
       if (h.block.answered && h.block.answered.text) {
         kids.push(ui.row({ key: path + ".sent", gap: 6, align: "center", w: "full", enter: "fade slide-up" }, [
           ui.icon("circle-check", { size: 14, color: P.success }),
@@ -725,15 +753,15 @@ function create(h) {
         ].filter(Boolean)));
       }
       if (h.streaming) kids.push(ui.shimmer(t("building"), { key: path + ".stream", size: 12, color: "text-weaker" }));
-      if (cardBox) {
+      if (pane) {
         return ui.frame({
-          key: path, w: "full", maxW: 760, minW: 0, gradient: [P.glassTop, P.glass, P.glass], angle: 165, border: P.line, radius: 18, pad: 18, gap: 16,
+          key: path, direction: "col", w: "full", maxW: 760, minW: 0, fill: P.panel, border: P.panelLine, radius: 18, px: 20, py: 18, gap: 18,
           enter: h.motion ? "fade slide-up" : "none", layout: h.motion,
         }, kids);
       }
       // Flat by default (SPEC-apple §1): no gradient/border/radius/pad/fill — the content
       // flows in the chat column, set off from the agent's preceding text by one hairline.
-      if (kids.length) kids.unshift(ui.divider({ key: path + ".div", w: "full", color: P.line }));
+      if (kids.length && !h.flat) kids.unshift(ui.divider({ key: path + ".div", w: "full", color: P.line }));
       return ui.frame({
         key: path, direction: "col", w: "full", maxW: 760, minW: 0, gap: 18,
         enter: h.motion ? "fade slide-up" : "none", layout: h.motion,
@@ -956,7 +984,7 @@ function create(h) {
         tone ? badgeNode(val, tone, path + ".v" + i) : text(val, { size: 13.5, weight: "medium", color: "text-strong", lineHeight: 20, textAlign: "end" }, { key: path + ".v" + i, selectable: true, shrink: true });
       const fr = { key: path + "." + i, direction: "row", w: "full", py: 9, gap: 12, align: "center" };
       if (i > 0) { fr.borderSides = [1, 0, 0, 0]; fr.border = P.line; }
-      return ui.frame(fr, [text(k, { size: 11, weight: "semibold", color: "text-weaker", tracking: 0.6 }, { key: path + ".k" + i, grow: 1, shrink: true }), value]);
+      return ui.frame(fr, [text(k, { size: 12.5, color: "text-weak", lineHeight: 20 }, { key: path + ".k" + i, grow: 1, shrink: true }), value]);
     }));
   };
   C.Facts = C.KeyValue;
@@ -987,7 +1015,7 @@ function create(h) {
       kids.push(isTable(trailing) && trailing.comp ? comp(trailing, key + ".tr") : isTone(trailing) ? badgeNode(trailing, trailing, key + ".tr") : text(trailing, { size: 13, weight: "medium", color: "text-base", tabular: true, mono: true, noWrap: true }, { key: key + ".tr" }));
     }
     if (action) kids.push(ui.icon("chevron-right", { size: 14, color: "icon-weaker" }));
-    const fr = { key, direction: "row", w: "full", px: 14, py: 11, gap: 12, align: "center" };
+    const fr = { key, direction: "row", w: "full", px: inPane ? 2 : 14, py: 11, gap: 12, align: "center" };
     if (ruled) { fr.borderSides = [1, 0, 0, 0]; fr.border = P.line; }
     if (action) { fr.hover = P.hover; fr.press = P.press; fr.focusable = true; fr.role = "button"; fr.onPress = action; }
     return ui.frame(fr, kids);
@@ -1181,12 +1209,12 @@ function create(h) {
     const max = Math.max(1, ...pairs.map((p) => p.value));
     const rows = pairs.map((p, i) => col(path + "." + i, 5, [
       ui.row({ key: path + ".h" + i, w: "full", gap: 8 }, [
-        text(p.label, { size: 11, weight: "semibold", color: "text-weaker", tracking: 0.6 }, { key: path + ".l" + i, grow: 1, shrink: true, truncate: true }),
-        text(typeof p.raw === "string" ? p.raw : L.fmtNumber(p.value), { size: 15, weight: "semibold", color: "text-strong", tabular: true }, { key: path + ".v" + i }),
+        text(p.label, { size: 12.5, color: "text-weak" }, { key: path + ".l" + i, grow: 1, shrink: true, truncate: true }),
+        text(typeof p.raw === "string" ? p.raw : Math.abs(p.value) >= 1000 ? group(p.value) : L.fmtNumber(p.value), { size: 14, weight: "semibold", color: "text-strong", tabular: true }, { key: path + ".v" + i }),
       ]),
       bar(p.value / max * 100, path + ".b" + i, i === 0 ? P.primary : SERIES[0], 4),
     ]));
-    return col(path, 10, (hasTitle ? [text(unbind(a[0]), { size: 11, weight: "semibold", color: "text-weaker", tracking: 0.6 }, { key: path + ".t" })] : []).concat(rows));
+    return col(path, 10, (hasTitle ? [text(unbind(a[0]), S.heading, { key: path + ".t" })] : []).concat(rows));
   };
   C.ShareBar = (a, path) => {
     const pairs = pairsOf(unbind(a[0]));
@@ -1212,11 +1240,11 @@ function create(h) {
     return id ? ui.image({ key: path, image: id, w: 120, h: 36, fit: "contain", label: "trend" }) : null;
   };
 
-  // Table shell: a table with few columns fills the card (no scroll container, so rows stretch to the
+  // Table shell: one opaque surface, so a table reads the same over any wallpaper. A table with few columns fills the card (no scroll container, so rows stretch to the
   // full width); only a wide table (more than 4 columns) gets the horizontal scroll frame.
   function tableShell(path, table, ncols) {
-    if (ncols > 4) return ui.frame({ key: path, w: "full", radius: 12, border: P.line, scrollX: true }, [table]);
-    return ui.frame({ key: path, w: "full", radius: 12, border: P.line, clip: 12 }, [table]);
+    if (ncols > 4) return ui.frame(shell({ key: path, w: "full", radius: 12, border: P.line, fill: P.panel, scrollX: true }), [table]);
+    return ui.frame(shell({ key: path, w: "full", radius: 12, border: P.line, fill: P.panel, clip: 12 }), [table]);
   }
   // "$0,11" / "1.240,50" / "12%" -> number, or null when the cell is not numeric.
   function cellNumber(v) {
@@ -1229,7 +1257,7 @@ function create(h) {
     if (n.includes(",") && n.includes(".")) n = n.lastIndexOf(",") > n.lastIndexOf(".") ? n.replace(/\./g, "").replace(",", ".") : n.replace(/,/g, "");
     else if (n.includes(",")) n = /^\d{1,3}(,\d{3})+$/.test(n) && !/^0,/.test(n) ? n.replace(/,/g, "") : n.replace(",", ".");
     else if ((n.match(/\./g) || []).length > 1) n = n.replace(/\./g, "");
-    const x = parseFloat(n);
+    const x = parseFloat(n) * ({ K: 1e3, M: 1e6, B: 1e9 }[txt.slice(-1)] || 1);
     return isFinite(x) ? (neg ? -x : x) : null;
   }
   // Table(columns, rows, {striped, compact, caption, total, highlight}?). highlight: "min" | "max" (best
@@ -1276,14 +1304,14 @@ function create(h) {
         const isBest = best.has(ri + "." + c);
         const cell = isTable(v) && v.comp ? comp(v, cellKey + ".c") : text(v, ri === 0
           ? { size: 11.5, weight: "medium", color: "text-weak", wrap: true, shrink: true }
-          : { size: compact ? 12.5 : 13, color: isBest ? P.primary : (c === 0 || isTotal) ? "text-strong" : "text-base", weight: (c === 0 || isBest || isTotal) ? "semibold" : "regular", tabular: numericCol[c], wrap: true, shrink: true },
+          : { size: compact ? 12.5 : 13, color: isBest ? P.primaryInk : (c === 0 || isTotal) ? "text-strong" : "text-base", weight: (c === 0 || isBest || isTotal) ? "semibold" : "regular", tabular: numericCol[c], wrap: true, shrink: true },
           { key: cellKey + ".t", textAlign: numericCol[c] ? "end" : "start", w: "full", wrap: true, shrink: true, selectable: ri > 0 });
         cells.push(ui.row({ key: cellKey, grow: growOf(c), w: 0, minW: colMinW, shrink: true, justify: numericCol[c] ? "end" : "start", align: "center" }, [cell]));
       }
-      const fr = { key: path + ".r" + ri, direction: "row", w: "full", px: 14, py: ri === 0 ? (compact ? 6 : 9) : py, gap: 12, align: "center" };
-      if (ri === 0) { fr.borderSides = [0, 0, 1, 0]; fr.border = P.line; fr.fill = P.tile; }
+      const fr = { key: path + ".r" + ri, direction: "row", w: "full", px: inPane ? 2 : 14, py: ri === 0 ? (compact ? 6 : 9) : py, gap: 12, align: "center" };
+      if (ri === 0) { fr.borderSides = [0, 0, 1, 0]; fr.border = P.lineStrong; }
       else {
-        fr.borderSides = [ri > 1 || !striped ? 1 : 0, 0, 0, 0]; fr.border = P.line; fr.hover = P.hover;
+        fr.borderSides = [ri > 1 ? 1 : 0, 0, 0, 0]; fr.border = P.line; fr.hover = P.hover;
         if (striped && ri % 2 === 0) fr.fill = P.tile;
         if (isTotal) { fr.borderSides = [1, 0, 0, 0]; fr.fill = P.tile; }
       }
@@ -1377,7 +1405,7 @@ function create(h) {
       const lead = ar[2] ? iconTile(ar[2], path + ".i" + i, isPicked ? P.primary : undefined) : null;
       const trail = isPicked
         ? ui.icon("circle-check-bold", { size: 18, color: P.primary })
-        : ui.box({ key: path + ".a" + i, revealOnHover: !locked }, [ui.icon("arrow-right", { size: 14, color: "icon-weak" })]);
+        : ui.box({ key: path + ".a" + i, revealOnHover: !locked && !inPane }, [ui.icon("arrow-right", { size: 14, color: "icon-weak" })]);
       return pressable(path + "." + i, [
         lead,
         ui.col({ key: path + ".w" + i, gap: 2, grow: 1, shrink: true }, [
@@ -1386,12 +1414,12 @@ function create(h) {
         ].filter(Boolean)),
         locked && !isPicked ? null : trail,
       ].filter(Boolean), locked ? undefined : () => h.run(block, action, label), {
-        border: isPicked ? P.primary : undefined, fill: isPicked ? P.primarySoft : undefined,
-        opacity: locked && !isPicked ? 0.5 : 1, disabled: locked, layout: true,
+        border: isPicked ? P.primary : inPane ? (i > 0 ? P.line : undefined) : undefined, fill: isPicked ? P.primarySoft : undefined,
+        opacity: locked && !isPicked ? 0.7 : 1, disabled: locked, layout: true,
       });
     });
     if (title) kids.unshift(text(title, S.heading, { key: path + ".t" }));
-    return col(path, 8, kids);
+    return col(path, inPane ? 0 : 8, kids);
   }
   function multiChoice(a, path) {
     // Choice(título?, [opciones], {multi: true}): toggleable cards + an «Enviar» button that
@@ -1419,7 +1447,7 @@ function create(h) {
       const lead = o.icon ? iconTile(o.icon, path + ".i" + i, picked ? P.primary : undefined) : null;
       const trail = picked
         ? ui.icon("circle-check-bold", { size: 18, color: P.primary })
-        : ui.box({ key: path + ".a" + i, revealOnHover: !lockedNow }, [ui.icon("arrow-right", { size: 14, color: "icon-weak" })]);
+        : ui.box({ key: path + ".a" + i, revealOnHover: !lockedNow && !inPane }, [ui.icon("arrow-right", { size: 14, color: "icon-weak" })]);
       return pressable(path + "." + i, [
         lead,
         ui.col({ key: path + ".w" + i, gap: 2, grow: 1, shrink: true }, [
@@ -1428,8 +1456,8 @@ function create(h) {
         ].filter(Boolean)),
         trail,
       ].filter(Boolean), lockedNow ? undefined : () => toggle(o.label), {
-        border: picked ? P.primary : undefined, fill: picked ? P.primarySoft : undefined,
-        opacity: lockedNow && !picked ? 0.5 : 1, disabled: lockedNow, layout: true,
+        border: picked ? P.primary : inPane ? (i > 0 ? P.line : undefined) : undefined, fill: picked ? P.primarySoft : undefined,
+        opacity: lockedNow && !picked ? 0.7 : 1, disabled: lockedNow, layout: true,
       });
     });
     const send = button(path + ".send", t("send"), {
@@ -1468,13 +1496,13 @@ function create(h) {
       const locked = isLocked();
       return ui.frame({
         key: path + "." + i, direction: "row", gap: 6, align: "center", px: 12, h: 30, radius: 999,
-        border: picked ? P.primary : P.line, fill: picked ? P.primarySoft : undefined,
+        border: picked ? P.primary : P.lineStrong, fill: picked ? P.primarySoft : P.photo ? P.tile : undefined,
         hover: locked ? undefined : P.hover, press: locked ? undefined : P.press,
-        focusable: !locked, role: "button", disabled: locked, opacity: locked && !picked ? 0.5 : 1, pressScale: 0.97,
+        focusable: !locked, role: "button", disabled: locked, opacity: locked && !picked ? 0.7 : 1, pressScale: 0.97,
         onPress: locked ? undefined : () => h.run(block, s, s),
       }, [
         ui.icon(picked ? "check-small" : "arrow-up-right", { size: 13, color: picked ? P.primary : "icon-weak" }),
-        ui.text(s, { size: 12.5, color: picked ? "text-strong" : "text-base", noWrap: true }),
+        ui.text(s, { size: 12.5, color: picked || P.photo ? "text-strong" : "text-base", noWrap: true }),
       ]);
     }));
   };
@@ -1543,7 +1571,7 @@ function create(h) {
     const err = opts ? validateValue(getVal(), opts) : "";
     const showErr = err && attemptShown(path, ctxPaths) ? err : "";
     const lockedNow = isLocked();
-    const field = ui.field({
+    const field = fieldNode({
       key: path + ".f", editor: ed, w: "full", placeholder: o.placeholder, multiline: multiline || undefined, minH: multiline ? 72 : undefined,
       invalid: showErr ? true : undefined,
       secure: opts && opts.type === "password" ? true : undefined,
@@ -2038,7 +2066,7 @@ function create(h) {
       const host = ok ? w5Host(url) : "";
       if (!t) t = host || url;
       const fr = {
-        key: path + ".r" + i, direction: "row", w: "full", gap: 8, align: "center", px: 8, py: 9,
+        key: path + ".r" + i, direction: "row", w: "full", gap: 8, align: "center", px: inPane ? 2 : 8, py: 9,
         hover: P.hover, press: P.press, hoverGroup: true, focusable: true, role: "button", pressScale: 0.99, help: ok ? url : undefined,
         onPress: () => { if (ok) h.copy(url); else if (t) h.reply(h.block, t, t); },
       };
@@ -2138,7 +2166,7 @@ function create(h) {
       if (before || !after) kids.push(text(t("before"), S.eyebrow, { key: path + ".lb" }), C.Code([before, lang], path + ".before"));
       if (after) kids.push(text(t("after"), S.eyebrow, { key: path + ".la" }), C.Code([after, lang], path + ".after"));
     }
-    return ui.frame({ key: path, w: "full", direction: "col", gap: 10, radius: 12, border: P.line, fill: P.tile, pad: 12 }, kids);
+    return ui.frame(shell({ key: path, w: "full", direction: "col", gap: 10, radius: 12, border: P.line, fill: P.panel, pad: 14 }), kids);
   };
 
   // DataTable(columnas, filas, {search: true, sort: true, pageSize: 10}?) — like Table, plus a search
@@ -2223,7 +2251,7 @@ function create(h) {
         }
       } catch (e) { ed = null; }
       if (ed) {
-        kids.push(ui.field({
+        kids.push(fieldNode({
           key: path + ".sf", editor: ed, w: "full", placeholder: t("search"), icon: "magnifying-glass", clearable: !!q,
           onSubmit: (ev) => {
             const v = ev && ev.text !== undefined ? str(ev.text) : (ed.Text ? str(ed.Text()) : "");
@@ -2250,7 +2278,7 @@ function create(h) {
       }
       return ui.row(cellProps, [txt]);
     });
-    const body = [ui.frame({ key: path + ".r0", direction: "row", w: "full", px: 12, py: 8, gap: 12, align: "center", borderSides: [0, 0, 1, 0], border: P.line }, headCells)];
+    const body = [ui.frame({ key: path + ".r0", direction: "row", w: "full", px: inPane ? 2 : 14, py: 9, gap: 12, align: "center", borderSides: [0, 0, 1, 0], border: P.lineStrong }, headCells)];
     pageRows.forEach((o, ri) => {
       const cells = [];
       for (let c = 0; c < ncols; c++) {
@@ -2262,7 +2290,7 @@ function create(h) {
             { key: cellKey + ".t", textAlign: numericCol[c] ? "end" : "start", w: "full", wrap: true, shrink: true, selectable: true });
         cells.push(ui.row({ key: cellKey, grow: 1, w: 0, minW: colMinW, shrink: true, justify: numericCol[c] ? "end" : "start", align: "center" }, [cell]));
       }
-      body.push(ui.frame({ key: path + ".r" + (ri + 1), direction: "row", w: "full", px: 12, py: 10, gap: 12, align: "center", borderSides: [1, 0, 0, 0], border: P.line, hover: P.hover }, cells));
+      body.push(ui.frame({ key: path + ".r" + (ri + 1), direction: "row", w: "full", px: inPane ? 2 : 14, py: 10, gap: 12, align: "center", borderSides: [ri > 0 ? 1 : 0, 0, 0, 0], border: P.line, hover: P.hover }, cells));
     });
     if (!pageRows.length) body.push(ui.frame({ key: path + ".empty", direction: "row", w: "full", px: 12, py: 14, borderSides: [1, 0, 0, 0], border: P.line }, [text(needle ? t("noResults") : t("noData"), S.muted, { key: path + ".empty.t" })]));
     const table = ui.frame({ key: path + ".tbl", w: "full", minW: ncols > 4 ? minW : undefined, direction: "col" }, body);
@@ -2388,7 +2416,7 @@ function create(h) {
     if (price) bottomKids.push(text(price, { size: 16, weight: "semibold", color: "text-strong", tabular: true, mono: true }, { key: path + ".pr", grow: 1, shrink: true }));
     else bottomKids.push(ui.spacer({ key: path + ".sp" }));
     if (actionNode) bottomKids.push(actionNode);
-    return ui.frame({ key: path, w: "full", direction: "col", gap: 10, radius: 14, border: P.line, fill: P.tile, pad: 12 }, [
+    return ui.frame(shell({ key: path, w: "full", direction: "col", gap: 10, radius: 14, border: P.line, fill: P.panel, pad: 14 }), [
       imageNode,
       ui.col({ key: path + ".w", gap: 3, w: "full" }, [
         name ? text(name, S.strong, { key: path + ".n", truncate: true }) : null,
@@ -2426,7 +2454,7 @@ function create(h) {
       const id = h.svg(charts.sparkline({ values: trend, color: h.color(up ? P.primary : P.danger) }));
       if (id) kids.push(ui.image({ key: path + ".sp", image: id, w: 110, h: 34, fit: "contain", label: "trend" }));
     }
-    return ui.frame({ key: path, w: "full", direction: "row", gap: 12, align: "center", radius: 14, border: P.line, fill: P.tile, px: 14, py: 12 }, kids);
+    return ui.frame(shell({ key: path, w: "full", direction: "row", gap: 12, align: "center", radius: 14, border: P.line, fill: P.panel, px: 14, py: 12 }), kids);
   };
 
   // Weather(ciudad, temperatura, estado, [["Vie", 21], ["Sáb", 22, 14], …]?)
@@ -2465,7 +2493,7 @@ function create(h) {
     if (temp !== undefined && temp !== null && temp !== "") headKids.push(text(w5Temp(temp), S.big, { key: path + ".tp", textAlign: "end" }));
     const kids = [ui.row({ key: path + ".h", w: "full", gap: 12, align: "center" }, headKids)];
     if (forecast.length) kids.push(ui.divider({ key: path + ".dv" }), ui.row({ key: path + ".fr", w: "full", gap: 8 }, forecast));
-    return ui.frame({ key: path, w: "full", direction: "col", gap: 12, radius: 16, border: P.line, fill: P.tile, pad: 14 }, kids);
+    return ui.frame(shell({ key: path, w: "full", direction: "col", gap: 12, radius: 16, border: P.line, fill: P.panel, pad: 14 }), kids);
   };
 
   // Kanban([["Por hacer", ["a", "b"]], ["Hecho", ["c"]]], $tablero)
@@ -2504,7 +2532,7 @@ function create(h) {
         ]);
         return canDrag ? ui.dragItem({ key: path + ".drag" + ci + "." + ki, group, data: ci + ":" + ki, label: card, w: "full", cursor: "grab" }, [cardFrame]) : cardFrame;
       });
-      const inner = ui.frame({ key: path + ".colf" + ci, w: "full", direction: "col", gap: 10, radius: 12, border: P.line, fill: P.glass, pad: 10 }, [
+      const inner = ui.frame({ key: path + ".colf" + ci, w: "full", direction: "col", gap: 10 }, [
         ui.row({ key: path + ".ch" + ci, gap: 8, align: "center", w: "full" }, [
           text(colTitle, S.heading, { key: path + ".cti" + ci, grow: 1, shrink: true, truncate: true }),
           badgeNode(String(cards.length), null, path + ".cb" + ci),

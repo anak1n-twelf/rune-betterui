@@ -396,8 +396,29 @@ const has = (tree, s) => textOf(tree).includes(s);
     const tr = dlg.render(null, opened.props);
     const wrap = [...walk(tr)].find((n) => n.__node === "col" && propsOf(n).key === "betterui.expand");
     const wp = wrap ? propsOf(wrap) : {};
-    const frame = [...walk(tr)].find((n) => n.__node === "frame" && propsOf(n).pad >= 16);
-    ok(!wp.pad && !!frame, "boxed card keeps its own padding instead of getting double padding", JSON.stringify({ wrap: wp, frame: frame ? propsOf(frame).pad : null })); }
+    const P = require("../palette").P;
+    const surfaces = (tree) => [...walk(tree)].filter((n) => n.__node === "frame" && propsOf(n).border === P.panelLine && propsOf(n).fill === P.panel).length;
+    ok(wp.pad === 18 && surfaces(tr) === 0, "the dialog is the card's surface: one padding, no box inside a box", JSON.stringify({ wrap: wp, surfaces: surfaces(tr) }));
+    ok(surfaces(s.render(code)) === 1 && surfaces(s.render('root = Card("Def", [Text("x")])')) === 0, "a card is flat by default and draws one pane with {card: true}"); }
+  { const { photo } = require("./host"); photo(true); const s = session(); const P = require("../palette").P;
+    const body = '[Notice("N", "b"), Table(["A", "B"], [["x", 1], ["y", 2]]), KeyValue([["k", "v"]]), Metrics([Metric("m", 1), Metric("n", 2)]), Weather("Oslo", 3, "sol"), Ticker("AB", 3, 1), DataTable(["A"], [["x"]])]';
+    const boxes = (tree) => [...walk(tree)].filter((n) => ["frame", "col", "box"].includes(n.__node) && (propsOf(n).radius || 0) >= 12 && (propsOf(n).fill || (propsOf(n).border && !propsOf(n).borderSides)) && propsOf(n).radius < 100);
+    const tree = s.render('root = Card("Photo", ' + body + ')'); const found = boxes(tree);
+    const nested = found.filter((n) => [...walk(n)].some((x) => x !== n && found.includes(x)));
+    const card = [...walk(tree)].find((n) => propsOf(n).maxW === 760);
+    ok(P.photo === true && !!card && !propsOf(card).fill && !propsOf(card).border && !propsOf(card).radius, "over a photo the card stays flat in the chat", JSON.stringify(card && propsOf(card)));
+    ok(found.length === 4 && nested.length === 0 && found.every((n) => propsOf(n).fill === P.panel), "tables and widgets are single opaque surfaces, none inside another", JSON.stringify(found.map((n) => propsOf(n).key)));
+    photo(false); }
+  { const Pal = require("../palette"); const solid = (c) => /^#[0-9a-f]{6}$/i.test(c); const bad = [];
+    for (const dark of [true, false]) for (const id of Pal.stylesFor(dark)) for (const over of [false, true]) {
+      Pal.useStyle(dark, id, over); if (!solid(Pal.P.panel) || Pal.P.primary !== Pal.THEMES[id].primary || (over && !solid(Pal.P.tile))) bad.push(id); }
+    ok(!bad.length, "every style keeps its own accent and gives tables an opaque surface, over a photo too", bad.join());
+    Pal.useStyle(true, "mono-ink", true); const v = [1, 3, 5].map((i) => parseInt(Pal.P.panel.slice(i, i + 2), 16));
+    ok(Math.max(...v) - Math.min(...v) <= 2, "mono-ink tables are neutral grey, not brown", Pal.P.panel);
+    Pal.useStyle(true, "dark", false); }
+  { const s = session(); const t = s.render('root = Card("Sfx", [Table(["M", "Ctx"], [["a", "128K"], ["b", "1M"]], {highlight: "max"})])');
+    const w = (x) => { const n = [...walk(t)].find((k) => k.__node === "text" && textOf(k) === x); return n && propsOf(n).weight; };
+    ok(w("1M") === "semibold" && w("128K") === "regular", "highlight reads K, M and B as magnitudes", w("1M") + " " + w("128K")); }
   { const s = session(); const panel = s.reg.panels.find((p) => p.id === "saved"); const menu = s.reg.menuItems.find((m) => m.id === "saved");
     const enL = require("../locales/en.json"); const esL = require("../locales/es.json");
     ok(!!panel && panel.title === "BetterUI" && panel.mobile && panel.mobile.title === "BetterUI" && panel.tabTitle() === "BetterUI", "saved panel title is BetterUI", JSON.stringify(panel && [panel.title, panel.mobile && panel.mobile.title, panel.tabTitle && panel.tabTitle()]));

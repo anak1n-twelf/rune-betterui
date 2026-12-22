@@ -84,7 +84,7 @@ function loadPlugin(opts) {
         return { Get: () => (named[name] === undefined ? def : named[name]), Set: (v) => { named[name] = v; ver++; for (const f of cbs) f(v); }, Version: () => ver, Changed: { Connect: (f) => { cbs.push(f); return {}; } } };
       },
     },
-    Theme: { IsDark: () => darkNow, Resolve: (t) => "#888888", Changed: { Connect: () => ({}) } },
+    Theme: { IsDark: () => darkNow, Current: () => ({ id: photoNow ? "minimal-pond:minimal" : "opencode" }), Resolve: (t) => "#888888", Changed: { Connect: () => ({}) } },
     Images: { FromSvg: () => "img", Create: () => "img", Release: () => {}, State: () => ({ status: "ready" }) },
     System: opts.noSystemCopy ? {} : { CopyText: (s) => { copies.push(String(s)); } },
     Clipboard: opts.clipboard ? { CopyText: (s) => { clipboardCopies.push(String(s)); }, SetText: (s) => { clipboardCopies.push(String(s)); } } : null,
@@ -107,7 +107,8 @@ function loadPlugin(opts) {
   return { reg, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit };
 }
 let darkNow = true;
+let photoNow = false;
 const pluginWarns = [];
 const tick = () => new Promise((r) => setImmediate(r));
 
-module.exports = { loadPlugin, problems, pressables, pluginWarns, tick, setDark: (d) => { darkNow = d; }, ROOT };
+module.exports = { loadPlugin, problems, pressables, pluginWarns, tick, setDark: (d) => { darkNow = d; }, photo: (on) => { photoNow = on; }, ROOT };

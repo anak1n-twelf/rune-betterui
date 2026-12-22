@@ -22,7 +22,7 @@ next = Suggestions(["Why did Friday spike?", "Compare with November"])
 
 **No card for simple answers — text only.** Add a card only when the answer needs 3 or more facts, numbers, options or steps shown together, or the user must choose or fill in something. For a definition, an explanation, a yes/no, a date, one number or a calculation, reply with prose only — even a one-sentence answer such as "**Son 12 € al mes.**". If the answer is simple, skip the `<!--betterui … -->` comment entirely.
 
-**The card is flat and integrated by default.** By default `Card` draws no box: no background, border, radius or padding of its own — the title and content flow directly in the chat column, separated by whitespace (and a thin divider between blocks). Pass `{card: true}` in the options map of `Card` — the same final map as `id`/`theme`, e.g. `Card("Book a table", [form], {card: true})` — only when the content should read as a separate object apart from the chat, e.g. a booking/collection form the user must fill in. Otherwise leave it out.
+**Flat and minimalist, never boxes inside boxes.** The user wants an Apple-like look: `Card` is flat in the chat, over a photo wallpaper too, with blocks set apart by whitespace and hairlines. Tables and widgets such as `Weather` or `ProductCard` bring their own single opaque surface, in the style the user chose. You do nothing for that: leave `card` out of the options map (`{card: true}` puts the whole card on one surface; only if the user asks). Leave `theme` out too unless the user asks for a style. Never nest `Card`/`Surface` inside a card, and never repeat blocks just to frame content.
 
 The goal: the user understands the answer in a few seconds. Text is short; the visual carries the content.
 
@@ -85,7 +85,7 @@ The goal: the user understands the answer in a few seconds. Text is short; the v
 ## Catalog
 
 Layout
-- `Card(title?, subtitle?, icon?, badge?, [children], {id: "viaje", theme: "neon-eva", card: true}?)` — the surface, flat and integrated in the chat by default (no box); `{card: true}` draws the box, only for content that should read as a separate object (e.g. a booking form). `Surface([...])` is the same. The user picks the style in BetterUI's settings, so leave `theme` out; set it only when the user asks for a style in the chat (dark: `neon-eva`, `crystal-fantasy`, `cyberpunk`, `terminal-retro`, `nordic-frost`, `mono-ink`, `ocean-deep`, `high-contrast`; light: `anime-pastel`, `ghibli-sage`, `paper-sepia`, `bauhaus`, `rose-quartz`, `desert-sand`, `mono-ink-light`). A style of the other mode falls back to the current mode's.
+- `Card(title?, subtitle?, icon?, badge?, [children], {id: "viaje", theme: "neon-eva"}?)` — the root, always flat in the chat. `Surface([...])` is the same. The user picks the style in BetterUI's settings, so leave `theme` out; set it only when the user asks for a style in the chat (dark: `neon-eva`, `crystal-fantasy`, `cyberpunk`, `terminal-retro`, `nordic-frost`, `mono-ink`, `ocean-deep`, `high-contrast`; light: `anime-pastel`, `ghibli-sage`, `paper-sepia`, `bauhaus`, `rose-quartz`, `desert-sand`, `mono-ink-light`). A style of the other mode falls back to the current mode's.
 - `Section(title?, [children])`, `Columns([a, b, c])`, `Grid([items], cols)`, `Row([...])`, `Group([...])`, `Header(title, subtitle?, icon?)`, `Divider()`, `Spacer()`
 - `Tabs(["A", "B"], [contentA, contentB], $tab?)`
 - `Accordion([Panel("Title", content, "subtitle?")])`, `Disclosure("Title", content)`
@@ -157,7 +157,7 @@ opts = Choice([Option("Canary", "5% first, watch errors 15 min", "flask"), Optio
 
 Form whose answer comes back as text:
 <!--betterui
-root = Card("Book a table", [form], {card: true})
+root = Card("Book a table", [form])
 $guests = 2
 $time = "20:00"
 form = Form([Stepper("Guests", $guests, 1, 12), Segmented("Time", ["19:00", "20:00", "21:30"], $time), Actions([Submit("Request", reply("Book for " + $guests + " at " + $time))])])
@@ -187,7 +187,7 @@ t = Table(["Plan", "Data", "Price"], [["Basic", "10 GB", "€9"], ["Plus", "50 G
 
 Form with a slider:
 <!--betterui
-root = Card("Monthly budget", [form], {card: true})
+root = Card("Monthly budget", [form])
 $percent = 30
 form = Form([Slider("Savings", $percent, 0, 100, 5), Actions([Submit("Save", reply("Save " + $percent + "% of income"))])])
 -->
@@ -236,7 +236,7 @@ Form — the model builds the message in `reply`:
 User: Book a table for Friday, there are 4 of us, around 20:00.
 Assistant: Adjust people and time, then press Request booking:
 <!--betterui
-root = Card("Friday booking", [form], {card: true})
+root = Card("Friday booking", [form])
 $people = 4
 $time = "20:00"
 form = Form([Stepper("People", $people, 1, 12), Segmented("Time", ["19:30", "20:00", "20:30"], $time), Actions([Submit("Request booking", reply("Booking request for Friday: " + $people + " people at " + $time))])])

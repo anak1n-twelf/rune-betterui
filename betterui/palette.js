@@ -102,7 +102,7 @@ const THEMES = {
   },
   // 0.5.0 styles (designed with automated agents; contrast checked: tones >= 4.5:1, series >= 3:1)
   "nordic-frost": { dark: true, primary: "#9bb9d6", primary2: "#9bb9d6", primarySoft: "#9bb9d629", primaryLine: "#9bb9d680", primaryInk: "#b9d2e8", onPrimary: "#131e2e", glass: "#a8c0d814", glassTop: "#a8c0d81f", line: "#a8c0d81f", lineStrong: "#a8c0d84d", tile: "#a8c0d812", track: "#a8c0d826", hover: "#a8c0d81f", press: "#a8c0d833", knob: "#eef3f9", success: "#5da88f", warning: "#d9a85e", danger: "#e07a8f", info: "#8ab4d9", successSoft: "#5da88f24", warningSoft: "#d9a85e24", dangerSoft: "#e07a8f24", infoSoft: "#8ab4d924", series: ["#88a9c8", "#5f9c8a", "#a3be8c", "#ddb96e", "#d08770", "#bf616a", "#b48ead", "#d8dee9", "#5e81ac"], avatars: ["#88a9c8", "#8fbcbb", "#a3be8c", "#ddb96e", "#d08770", "#c9747d", "#b48ead", "#d8dee9"], avatarInk: "#16202e", chartBg: "#171f28" },
-  "mono-ink": { dark: true, primary: "#efe9df", primary2: "#efe9df", primarySoft: "#efe9df29", primaryLine: "#efe9df80", primaryInk: "#f7f3ec", onPrimary: "#181716", glass: "#ffffff0d", glassTop: "#e3e1db1f", line: "#ffffff1a", lineStrong: "#ffffff2e", tile: "#ffffff0d", track: "#ffffff1f", hover: "#ffffff12", press: "#ffffff26", knob: "#ece9e2", success: "#4aa582", warning: "#d9c48f", danger: "#e07a8a", info: "#7fa8d9", successSoft: "#4aa58224", warningSoft: "#d9c48f24", dangerSoft: "#e07a8a24", infoSoft: "#7fa8d924", series: ["#ece9e2", "#7e93a8", "#a3a09a", "#8f8c86", "#b0767a", "#7d7a75", "#6f7d6a", "#cbbfa9", "#9a8ab0"], avatars: ["#ece9e2", "#c4c9cd", "#a9bfa5", "#d9c48f", "#c69a96", "#9fb0c3", "#8f979e", "#cbbfa9"], avatarInk: "#181716", chartBg: "#211d19" },
+  "mono-ink": { dark: true, primary: "#efe9df", primary2: "#efe9df", primarySoft: "#efe9df29", primaryLine: "#efe9df80", primaryInk: "#f7f3ec", onPrimary: "#181716", glass: "#ffffff0d", glassTop: "#e3e1db1f", line: "#ffffff1a", lineStrong: "#ffffff2e", tile: "#ffffff0d", track: "#ffffff1f", hover: "#ffffff12", press: "#ffffff26", knob: "#ece9e2", success: "#4aa582", warning: "#d9c48f", danger: "#e07a8a", info: "#7fa8d9", successSoft: "#4aa58224", warningSoft: "#d9c48f24", dangerSoft: "#e07a8a24", infoSoft: "#7fa8d924", series: ["#ece9e2", "#7e93a8", "#a3a09a", "#8f8c86", "#b0767a", "#7d7a75", "#6f7d6a", "#cbbfa9", "#9a8ab0"], avatars: ["#ece9e2", "#c4c9cd", "#a9bfa5", "#d9c48f", "#c69a96", "#9fb0c3", "#8f979e", "#cbbfa9"], avatarInk: "#181716", chartBg: "#1c1c1e" },
   "ocean-deep": { dark: true, primary: "#2bb3a3", primary2: "#2f8fc4", primarySoft: "#2bb3a329", primaryLine: "#2bb3a380", primaryInk: "#7fe0d1", onPrimary: "#04202e", glass: "#0b2f3dcc", glassTop: "#2bb3a326", line: "#9fd8d11f", lineStrong: "#9fd8d338", tile: "#2bb3a31a", track: "#9fd8d126", hover: "#2bb3a31f", press: "#2bb3a340", knob: "#e8f8f4", success: "#45c49a", warning: "#eeb95c", danger: "#f0717f", info: "#6db9e8", successSoft: "#45c49a24", warningSoft: "#eeb95c24", dangerSoft: "#f0717f24", infoSoft: "#6db9e824", series: ["#2bb3a3", "#5da9e9", "#64c7a1", "#f0be62", "#66d29f", "#4a90d9", "#2b7fb8", "#a87fe0", "#9aa8e0"], avatars: ["#2bb3a3", "#5da9e9", "#ff9a84", "#f0be62", "#66d29f", "#82cbe8", "#f4a3b2", "#2a9db8"], avatarInk: "#04202e", chartBg: "#052027" },
   "high-contrast": { dark: true, primary: "#ffffff", primary2: "#ffffff", primarySoft: "#ffffff29", primaryLine: "#ffffff8c", primaryInk: "#ffffff", onPrimary: "#000000", glass: "#ffffff0d", glassTop: "#ffffff1a", line: "#ffffff4d", lineStrong: "#ffffff80", tile: "#ffffff1a", track: "#ffffff33", hover: "#ffffff26", press: "#ffffff40", knob: "#ffffff", success: "#00c97e", warning: "#ffe600", danger: "#ff5c7a", info: "#66ccff", successSoft: "#00c97e26", warningSoft: "#ffe60026", dangerSoft: "#ff5c7a26", infoSoft: "#66ccff26", series: ["#ffe600", "#00ffff", "#00ff66", "#ffab4d", "#ff7ad9", "#ff00ff", "#2e7bff", "#d7dee8", "#ff7a6b"], avatars: ["#ffe600", "#66ccff", "#4dffa6", "#ffab4d", "#ff7ad9", "#b79cff", "#00e5ff", "#ff7a6b"], avatarInk: "#000000", chartBg: "#000000" },
   "paper-sepia": { dark: false, primary: "#6f4a26", primary2: "#6f4a26", primarySoft: "#6f4a2626", primaryLine: "#6f4a2680", primaryInk: "#5d4630", onPrimary: "#fff8ea", glass: "#fdf6e6e6", glassTop: "#7d5a3614", line: "#5d46302e", lineStrong: "#5d463355", tile: "#7d5a3612", track: "#7d5a3626", hover: "#7d5a361f", press: "#7d5a3633", knob: "#fffaf0", success: "#2a5440", warning: "#8a5a15", danger: "#933248", info: "#40617e", successSoft: "#2a544026", warningSoft: "#8a5a1526", dangerSoft: "#93324826", infoSoft: "#40617e26", series: ["#6f4a26", "#77683a", "#a6533a", "#6b5a45", "#9e6f28", "#7a5468", "#527a72", "#6e3a5c", "#44556b"], avatars: ["#6f4a26", "#5d6d38", "#a6533a", "#546f84", "#8f6423", "#7a5468", "#476b62", "#93606a"], avatarInk: "#fdf6e9", chartBg: "#f2e3bd" },
@@ -112,18 +112,42 @@ const THEMES = {
   // Light counterpart of mono-ink: black ink on warm white paper.
   "mono-ink-light": { dark: false, primary: "#1f1d1a", primary2: "#1f1d1a", primarySoft: "#1f1d1a14", primaryLine: "#1f1d1a73", primaryInk: "#1f1d1a", onPrimary: "#fbfaf7", glass: "#ffffffd9", glassTop: "#1f1d1a0a", line: "#1f1d1a1a", lineStrong: "#1f1d1a33", tile: "#1f1d1a0a", track: "#1f1d1a1a", hover: "#1f1d1a0f", press: "#1f1d1a1f", knob: "#ffffff", success: "#2f6b52", warning: "#7a5f1e", danger: "#9e3a4a", info: "#3f5f8a", successSoft: "#2f6b521f", warningSoft: "#7a5f1e1f", dangerSoft: "#9e3a4a1f", infoSoft: "#3f5f8a1f", series: ["#1f1d1a", "#4d6278", "#6b6862", "#57544f", "#8c4f55", "#3f3d39", "#4c5a47", "#7a6a52", "#685a80"], avatars: ["#1f1d1a", "#4d6278", "#4c5a47", "#7a6a52", "#8c4f55", "#57544f", "#685a80", "#6b6862"], avatarInk: "#fbfaf7", chartBg: "#fbfaf7" }
 };
-for (const name of Object.keys(THEMES)) { const t = THEMES[name]; if (!t.avatars) t.avatars = t.series.slice(0, 8); }
+// `panel` is the one opaque surface: what a table (or a {card: true} card) sits on. It is the style's
+// own background, never see-through. `photo` and `quiet`: see overPhotoOf.
+for (const name of Object.keys(THEMES)) {
+  const t = THEMES[name];
+  if (!t.avatars) t.avatars = t.series.slice(0, 8);
+  t.panel = t.chartBg; t.panelLine = t.line; t.photo = false; t.quiet = "text-weak";
+}
+
+// Lays a see-through colour (#rrggbbaa) on an opaque one.
+function flatten(top, under) {
+  if (top.length < 9) return top;
+  const n = (c, i) => parseInt(c.slice(i, i + 2), 16);
+  const k = n(top, 7) / 255;
+  return "#" + [1, 3, 5].map((i) => Math.round(n(top, i) * k + n(under, i) * (1 - k)).toString(16).padStart(2, "0")).join("");
+}
+// The same style over a photo wallpaper (Minimal Pond's theme). That plugin's window shader adds the
+// photo to every colour close to the app's own greys, so a white tint washes out there: tiles become
+// the solid colour they would have on the style's surface, and quiet text goes one step lighter.
+function overPhotoOf(t) {
+  return Object.assign({}, t, { photo: true, tile: flatten(t.tile, t.panel), quiet: t.dark ? "#b8b8bc" : t.quiet });
+}
+let overPhoto = false;
+const styled = (t) => (overPhoto ? overPhotoOf(t) : t);
+const baseOf = (dark) => styled(dark ? DARK : LIGHT);
 
 // The live palette: components read `P.x`; `use(dark)` swaps it in place before a render.
 // `use` also takes a theme name ("light", "neon-eva", …); unknown names leave P untouched.
 const P = Object.assign({}, DARK);
 function themeByName(name) {
   if (typeof name !== "string") return null;
-  return THEMES[name.trim().toLowerCase().replace(/_/g, "-")] || null;
+  const t = THEMES[name.trim().toLowerCase().replace(/_/g, "-")];
+  return t ? styled(t) : null;
 }
 function use(dark) {
   if (typeof dark === "string") { const t = themeByName(dark); if (t) Object.assign(P, t); return P; }
-  if (P.dark !== !!dark) Object.assign(P, dark ? DARK : LIGHT);
+  if (P.dark !== !!dark) Object.assign(P, baseOf(dark));
   return P;
 }
 
@@ -140,8 +164,10 @@ function withTheme(name, fn) {
 // The user's chosen style: the host's base for `dark`, then `name` on top when it is a style of
 // the same mode (a style of the other mode would leave the host's text tokens unreadable).
 // Always resets first, so switching back to the default never keeps a previous style's colors.
-function useStyle(dark, name) {
-  Object.assign(P, dark ? DARK : LIGHT);
+// `photo`: a photo wallpaper shows through the window (Minimal Pond is the active theme).
+function useStyle(dark, name, photo) {
+  overPhoto = !!photo;
+  Object.assign(P, baseOf(dark));
   const t = themeByName(name);
   if (t && t.dark === !!dark) Object.assign(P, t);
   return P;

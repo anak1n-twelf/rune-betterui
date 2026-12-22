@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.7.4 - 2026-12-21
+
+- **Tables are solid.** `Table`, `DataTable`, `Weather`, `Ticker`, `ProductCard` and `DiffCard` each sit on one opaque surface in the chosen style's own background, so a photo wallpaper (Minimal Pond) no longer washes them out. The card itself stays flat in the chat, with no box around it.
+- **The chosen style is kept over a photo.** Same accent and tints; only see-through tiles (chips, fields, buttons, segmented controls) become solid, and quiet text goes one step lighter.
+- **Mono Ink's surface is a neutral grey** instead of a warm brown.
+- **No boxes inside boxes.** With `{card: true}` and in the expand dialog, tables and widgets drop their own frame. `Kanban` columns have no frame, and table headers are set apart by a hairline.
+- **Clearer secondary text**: captions, metric labels, axis labels, facts and bar labels.
+- `BarList` groups thousands (18,200), and a table's `highlight` reads K, M and B as magnitudes (1M is more than 128K).
+
 ## 0.7.3 - 2026-12-20
 
 - **Metrics with long values no longer overlap.** Long values ("10,03 s · 1080p") scale down from 30pt to 24 or 20pt, and a row of 3-4 wide values wraps into rows of two. Children that are not a `Metric` or that draw nothing no longer change the layout or take a column, and a malformed `Metric` no longer hides the whole row.

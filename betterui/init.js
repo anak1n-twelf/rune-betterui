@@ -39,7 +39,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Composer = svc("Composer");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.7.3", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.7.4", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   let renderVersion = 0;
@@ -499,13 +499,14 @@ module.exports = plugin.defineWindow((ctx) => {
     }
     r.h.streaming = block.streaming;
     r.h.motion = motion;
+    r.h.flat = inDialogKey === block.key;
     return r.R;
   }
   const C_TOP = new Set(Object.keys(Components.create(h).C));
 
   // Shown while the fence streams and nothing renders yet: the card's outline with a shimmer.
   function skeleton() {
-    return ui.frame({ key: "betterui.sk", w: "full", maxW: 760, gradient: [Palette.P.glassTop, Palette.P.glass], angle: 165, border: Palette.P.line, radius: 18, pad: 18, gap: 12, enter: motion ? "fade" : "none" }, [
+    return ui.frame({ key: "betterui.sk", w: "full", maxW: 760, gap: 12, enter: motion ? "fade" : "none" }, [
       ui.row({ key: "betterui.sk.h", gap: 10, align: "center" }, [
         ui.box({ key: "betterui.sk.i", w: 30, h: 30, radius: 9, fill: Palette.P.track, loop: motion ? "blink:1.4:0.45" : undefined }),
         ui.shimmer(t("building"), { size: 13, color: "text-weak" }),
@@ -515,10 +516,12 @@ module.exports = plugin.defineWindow((ctx) => {
     ]);
   }
 
+  // Minimal Pond's theme is on: its shader shows a photo through the window (see overPhotoOf in palette.js).
+  function overPhoto() { try { const c = Theme && typeof Theme.Current === "function" ? Theme.Current() : null; return String((c && c.id) || "").indexOf("minimal-pond:") === 0; } catch (e) { return false; } }
   function isDark() { try { return Theme ? Theme.IsDark() !== false : true; } catch (e) { return true; } }
   function build(block) {
     const dark = isDark();
-    Palette.useStyle(dark, known(block.savedTheme, dark) ? block.savedTheme : styleFor(block.sessionId, dark));
+    Palette.useStyle(dark, known(block.savedTheme, dark) ? block.savedTheme : styleFor(block.sessionId, dark), dark && overPhoto());
     if (!block.stmts || block.stmts.length === 0) return block.streaming ? skeleton() : null;
     const env = L.evaluateProgram(block.stmts, block, sharedApiFor(block)).env;
     let root = env.root;
@@ -731,30 +734,6 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!importEd) { importEd = ctx.CreateEditor(""); try { importEd.Changed.Connect(() => bump()); } catch (e) { } }
     return importEd;
   }
-  // True when the program's root Card/Surface uses the boxed look ({card: true}), whose frame
-  // already pads its content (components.js C.Surface). The expand dialog then skips its own
-  // padding around the node so the card is not padded twice.
-  function rootCardBoxed(block) {
-    const stmts = block && block.stmts;
-    if (!Array.isArray(stmts)) return false;
-    const defs = {};
-    for (const s of stmts) if (s && s.name && !s.state && !s.shared) defs[s.name] = s.ast;
-    const seen = new Set();
-    const resolve = (n) => {
-      while (n && n.k === "ref" && !seen.has(n.name) && defs[n.name] !== undefined) { seen.add(n.name); n = defs[n.name]; }
-      return n;
-    };
-    let root = resolve(defs.root);
-    if (!(root && root.k === "call")) {
-      for (const s of stmts) { const ast = resolve(s && s.ast); if (ast && ast.k === "call" && (ast.name === "Card" || ast.name === "Surface")) { root = ast; break; } }
-    }
-    if (!root || root.k !== "call" || (root.name !== "Card" && root.name !== "Surface")) return false;
-    const why = resolve(root.args && root.args.length > 1 ? root.args[root.args.length - 1] : null);
-    if (!why || why.k !== "map") return false;
-    const e = why.entries.find((x) => x.key === "card");
-    const v = e && e.value;
-    return !!(v && v.k === "lit" && (v.v === true || v.v === 1 || String(v.v).toLowerCase() === "true"));
-  }
   // The expand dialog: the very same block (same render and state) for a live card, or the
   // locked snapshot block for a saved one. inDialogKey hides the actions row inside it.
   function renderExpandedDialog(view, props) {
@@ -772,15 +751,12 @@ module.exports = plugin.defineWindow((ctx) => {
     try { node = safeBuild(block); } finally { inDialogKey = prev; }
     let title = t("expand");
     try { title = snap ? snap.title : (block.code ? programInfo(block.code, block.sessionId, block.stmts).title : title); } catch (e) { }
-    // Pad the dialog body like a normal card (18pt) so the content does not touch the dialog
-    // edges. A boxed card already pads its own frame, so only the header gets the inset there.
-    const boxed = rootCardBoxed(block);
+    // The dialog is the card's surface here (h.flat leaves out the card's own), so it pads the
+    // content like a card does (18pt).
     // The body scrolls on its own (maxH) and always keeps 18pt below the last element, so a tall
     // card (chips, tables) is never cut off or flush against the dialog's bottom edge.
-    const wrap = { key: "betterui.expand", gap: 10, w: "full", minW: 0, maxH: 600, scrollY: true };
-    if (!boxed) wrap.pad = 18; else wrap.pb = 18;
+    const wrap = { key: "betterui.expand", gap: 10, w: "full", minW: 0, maxH: 600, scrollY: true, pad: 18 };
     const head = { key: "betterui.expand.head", gap: 8, align: "center", w: "full" };
-    if (boxed) { head.px = 18; head.pt = 18; }
     // A long card scrolls inside the dialog and the host's bar only shows on hover, so say so. The
     // height of a card is unknown here: guess from how much heavy content its program holds.
     const code = block.code || (snap && snap.code) || "";
