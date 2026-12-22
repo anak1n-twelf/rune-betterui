@@ -17,9 +17,11 @@ jobs:
         run: |
           ver=$(sed -n 's/^version = "\(.*\)"/\1/p' betterui/plugin.toml | head -1)
           [ "v$ver" = "$GITHUB_REF_NAME" ] || { echo "tag $GITHUB_REF_NAME does not match plugin.toml $ver"; exit 1; }
+          awk -v v="$ver" '{sub(/\r$/,"")} /^## /{on = ($2 == v || $2 == "[" v "]"); next} on' betterui/CHANGELOG.md > notes.md
+          grep -q . notes.md || { echo "betterui/CHANGELOG.md has no section for $ver"; exit 1; }
           git archive --format=zip -o "betterui-$ver.zip" HEAD betterui
           echo "VER=$ver" >> "$GITHUB_ENV"
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" "betterui-$VER.zip" --title "BetterUI $VER" --notes "See betterui/CHANGELOG.md."
+        run: gh release create "$GITHUB_REF_NAME" "betterui-$VER.zip" --title "BetterUI $VER" --notes-file notes.md --generate-notes
