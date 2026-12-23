@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.8.0 - 2026-12-22
+
+**Private and safe**
+
+- **An answer from a card with a password field is no longer saved.** The card keeps and shows dots instead of the text it sent.
+  Answers saved by older versions are cleaned the first time a card of that chat is drawn.
+- **Saved and imported cards are truly read-only.** Pressing a button with `reset()` used to unlock them, and the next press could
+  send a message to the original chat.
+- **Oversized programs are cut short** instead of freezing the window. The rest of the card still shows.
+- **`Video` no longer reads OpenCode server paths.** It still plays web addresses and local files (relative to the
+  plugin or confined to the workspace), but refuses `/api/...` paths however they are written, other schemes such as
+  `file:` or `javascript:`, network (UNC) paths and paths that climb out with `..`. Its `poster` still takes web
+  addresses, `data:image` and plugin-relative files.
+
+**Faster**
+
+- A card is drawn again only when something in it changes. Typing in one no longer redraws every card in the chat.
+- Saved cards are read once per change, not once per card on every redraw.
+- Messages are split off the UI thread, finished turns are not read again, and nothing polls while a chat is drawn.
+
+**Fixed**
+
+- Cards show in very long turns, and a failed read no longer takes them away.
+- A field follows its variable when a button changes it, and `reset()` brings its initial value back.
+- With a shared card `{id}`, a field no longer shows or writes another field's variable.
+- `Submit` no longer waits for a required field that is not shown any more.
+- A card that streams in a `ui` fence keeps what you typed, and does not push other cards out.
+- A card closed by a later message stays closed after a restart.
+- `BarList` draws values below 1 at their real proportion, and the saved panel keeps your style's colors.
+- The same program twice in one reply draws two cards without a clash.
+
 ## 0.7.5 - 2026-12-22
 
 - **Cards come back after a cold start.** A message read that failed because the local server was not up yet is now

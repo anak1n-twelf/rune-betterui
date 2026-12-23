@@ -65,7 +65,7 @@ New in 0.4.0, with the model's syntax (full details in `../skill/betterui/SKILL.
 - Since 0.6.0 the user picks the style: one for dark and one for light mode on the BetterUI settings
   page, from a select or a gallery of the 16 styles (17 since 0.7.2). A theme a card names still wins.
 - `Sources([["Title", "https://…", "extract?"]])` (domain shown, tapping copies the URL),
-  `Rich([["plain"], ["bold", "strong"], ["link", "https://…"]])`, `DiffCard("file.js", before, after)` (diff view, or two `Code` blocks where the host props do not allow it; header copy icon copies a plain unified diff, each fallback `Code` block copies its side),
+  `Rich([["plain"], ["bold", "strong"], ["link", "https://…"]])`, `DiffCard("file.js", before, after)` (two `Code` blocks; the header copy icon copies a plain unified diff, each block copies its side),
   `Video("https://….mp4", "title?")`, `Carousel(["url", …], "title?")` (previous/next and dots).
 - `StackedBarChart(title?, labels, [Series(name, values)])`,
   `FunnelChart(title?, [["Visits", 1000], ["Signups", 300]])`,
@@ -133,9 +133,8 @@ raw code), previews it locked, and saves it into Guardadas; an invalid program i
 nothing is saved.
 
 Copying inside components follows one path: `Code` has a discreet copy icon (copies the exact code),
-`DiffCard`'s header copies a unified diff, and `DataTable`'s footer copies CSV (above). The plugin
-probes a `Clipboard` service first, then `System.CopyText`; when neither exists it shows the
-"copy failed" toast instead of throwing.
+`DiffCard`'s header copies a unified diff, and `DataTable`'s footer copies CSV (above). It uses
+`System.CopyText`, and shows the "copy failed" toast if that fails.
 
 ## Teaching the model
 
@@ -144,6 +143,11 @@ Models only use the comment if they know it. Copy `skill/betterui/` into your Op
 
 ## Notes and limits
 
+- A program is limited to 200,000 characters, and a value to about 20,000 items and 100 levels written out in full. What goes
+  past a limit is left out.
+- `Video` takes an `http(s)` address or a local file (relative to the plugin, or confined to the workspace).
+  It refuses `/api/...` server paths in any form, other schemes (`file:`, `javascript:`...), UNC paths and `..`.
+  Its `poster` takes an `http(s)` address, a `data:image` or a plugin-relative file, with the same refusals.
 - Requires the OpenCode Rune plugin contract 1.22 (`plugin.toml` `contract = "1.22"`); it uses
   `ui.slider`, `ui.tabs`, `ui.collapsible`, `ui.markdown.onLink` and `Composer.Submitted`.
 - Rune 1.1.1+ capability manifest: asks only for `server-write`, used to send a card's answer back to the

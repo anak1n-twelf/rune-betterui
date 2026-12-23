@@ -15,7 +15,8 @@ Do not use a card to type secrets you would not paste in the chat.
 - pinned cards (title, kind, program, public variables, theme, date, and the id of the session it came from), across chats;
 - the dark and light style you chose.
 
-Password-field values are excluded from all of it. Deleting a pinned card removes its snapshot; it does not remove the
+Password-field values are excluded from all of it. A card with a password field keeps dots instead of the answer it sent.
+Deleting a pinned card removes its snapshot; it does not remove the
 program from an existing session transcript.
 
 **Network.** The plugin makes no requests of its own. The one capability it asks for is `server-write`, used to post a

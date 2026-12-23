@@ -75,5 +75,6 @@
   "stylePreviewTitle": "Live preview",
   "stylePreviewSample": "Sample card",
   "stylePreviewSub": "How cards appear in your chat",
-  "stylePreviewAction": "Apply"
+  "stylePreviewAction": "Apply",
+  "tooBig": "This card is too large to draw."
 }

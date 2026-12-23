@@ -205,7 +205,7 @@ const has = (tree, s) => textOf(tree).includes(s);
     if (fld) { propsOf(fld).editor.SetText("@@@ no es programa"); await tick(); }
     const bad = dlg.render(null, {});
     ok(has(bad, "look valid") || has(bad, "válido"), "import rejects an invalid program", textOf(bad).slice(0, 220)); }
-  // ---- copy actions: Code, DiffCard unified diff, DataTable CSV; Clipboard -> System fallback
+  // ---- copy actions: Code, DiffCard unified diff, DataTable CSV
   { const enL = require("../locales/en.json"); const esL = require("../locales/es.json");
     ok(enL.copy === "Copy" && enL.copyCsv === "Copy CSV" && esL.copy === "Copiar" && esL.copyCsv === "Copiar CSV", "copy/copyCsv keys in en and es locales", JSON.stringify([enL.copy, enL.copyCsv, esL.copy, esL.copyCsv])); }
   { const s = session(); const code = 'root = Card("C", [x])\nx = Code("const x = 1", "ts")';
@@ -234,7 +234,7 @@ const has = (tree, s) => textOf(tree).includes(s);
     const btn2 = pressables(tree2).filter((x) => x.text.trim() === "Copy").pop();
     ok(!!btn2, "Code Copy renders under a Clipboard host");
     if (btn2) { btn2.p[btn2.k]({}); await tick(); }
-    ok(loaded.clipboardCopies.includes("const z = 9") && loaded.copies.length === 0, "copy probes Clipboard before System", JSON.stringify({ clipboardCopies: loaded.clipboardCopies, copies: loaded.copies })); }
+    ok(loaded.copies.includes("const z = 9") && loaded.clipboardCopies.length === 0, "copy uses System, the host's only clipboard", JSON.stringify({ clipboardCopies: loaded.clipboardCopies, copies: loaded.copies })); }
   { const loaded = loadPlugin({ noSystemCopy: true }); const cb3 = loaded.reg.blocks[0];
     const code3 = 'root = Card("C", [x])\nx = Code("const z = 9", "ts")';
     const tree3 = cb3.render(null, { code: code3, language: "ui", sessionId: "s1", streaming: false });
@@ -435,8 +435,9 @@ const has = (tree, s) => textOf(tree).includes(s);
     const footer = s.reg.slots[0];
     ok(footer.render({}, { sessionId: "s1", messageId: "a1" }) === null, "no card while the server is down");
     up = true;
+    s.connected.Fire(true);
     const card = footer.render({}, { sessionId: "s1", messageId: "a1" });
-    ok(!!card && versions[1] !== versions[0], "a failed read is asked again under a new version", versions.join(" ")); }
+    ok(!!card && versions[versions.length - 1] !== versions[0], "a failed read is asked again under a new version", versions.join(" ")); }
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

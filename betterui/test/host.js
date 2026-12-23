@@ -69,46 +69,71 @@ function loadPlugin(opts) {
   const openedDialogs = [];
   const openedPanels = [];
   const submittedFns = [];
-  const store = {};
-  const named = {};
+  const store = opts.store || {};
+  const named = opts.named || {};
+  const calls = { savedGets: 0, released: [], svgs: 0, warns: [] };
+  const redraws = signal();
+  const connected = signal();
+  const themeChanged = signal();
+  const events = [];
+  const host = { locale: "en", images: {}, videoFailed: {}, session: { messagesVersion: 1, busy: false } };
   const services = {
-    Server: { EncodeUri: encodeURIComponent, RequestAsync: async (method, url, body) => { if (/\/prompt$/.test(url)) prompts.push(body && body.text); return {}; }, Resource: opts.resource || (() => ({ Value: () => null, Loading: () => false })) },
+    Server: { EncodeUri: encodeURIComponent, RequestAsync: async (method, url, body) => { if (/\/prompt$/.test(url)) prompts.push(body && body.text); return {}; }, Resource: opts.resource || (() => ({ Value: () => null, Loading: () => false })), Connected: connected, OnEvent: (prefix) => { const s = signal(); events.push({ prefix, fire: s.Fire }); return s; } },
+    Sessions: { Get: () => host.session },
     Store: {
       SessionValue: (name, def) => {
-        const box = name === "blocks" || name === "shared" ? store : (named["s:" + name] = named["s:" + name] || {});
+        const box = name === "blocks" ? store : (named["s:" + name] = named["s:" + name] || {});
         let ver = 0; const cbs = [];
         return { Get: (sid) => (box[sid] === undefined ? def : box[sid]), Set: (sid, v) => { box[sid] = JSON.parse(JSON.stringify(v)); ver++; for (const f of cbs) f(sid, v); }, Version: () => ver, Changed: { Connect: (f) => { cbs.push(f); return {}; } } };
       },
       Value: (name, def) => {
         let ver = 0; const cbs = [];
-        return { Get: () => (named[name] === undefined ? def : named[name]), Set: (v) => { named[name] = v; ver++; for (const f of cbs) f(v); }, Version: () => ver, Changed: { Connect: (f) => { cbs.push(f); return {}; } } };
+        const get = () => (named[name] === undefined ? def : named[name]);
+        return { Get: () => { if (name === "saved") calls.savedGets++; return get(); }, Set: (v) => { named[name] = v; ver++; for (const f of cbs) f(v); }, Version: () => ver, Changed: { Connect: (f) => { cbs.push(f); return {}; } } };
       },
     },
-    Theme: { IsDark: () => darkNow, Current: () => ({ id: photoNow ? "minimal-pond:minimal" : "opencode" }), Resolve: (t) => "#888888", Changed: { Connect: () => ({}) } },
-    Images: { FromSvg: () => "img", Create: () => "img", Release: () => {}, State: () => ({ status: "ready" }) },
+    Theme: { IsDark: () => darkNow, Current: () => ({ id: photoNow ? "minimal-pond:minimal" : "opencode" }), Resolve: (t) => "#888888", Changed: themeChanged },
+    Images: { FromSvg: () => "img" + ++calls.svgs, Create: () => "img", Load: (src) => src, Release: (id) => { calls.released.push(id); }, State: (id) => ({ status: host.images[id] || "ready" }), VideoFailed: (src) => !!host.videoFailed[src] },
     System: opts.noSystemCopy ? {} : { CopyText: (s) => { copies.push(String(s)); } },
     Clipboard: opts.clipboard ? { CopyText: (s) => { clipboardCopies.push(String(s)); }, SetText: (s) => { clipboardCopies.push(String(s)); } } : null,
     Toast: { Success: (...a) => { toasts.push({ ok: true, args: a }); }, Error: (...a) => { toasts.push({ ok: false, args: a }); } },
     Dialog: { Open: (id, props) => { openedDialogs.push({ id, props: props || {} }); }, Close: () => {} },
     Layout: { OpenPanel: (id) => { openedPanels.push(id); }, TogglePanel: (id) => { openedPanels.push(id); }, PanelState: () => "closed" },
     Composer: opts.noComposer ? null : { Submitted: { Connect: (f) => { submittedFns.push(f); return { Disconnect() {} }; } } },
-    I18n: null, App: null, Console: { Log() {}, Warn: (m) => pluginWarns.push(String(m)) }, Contracts: { Provide() {} },
+    I18n: null, App: opts.app ? { Locale: () => host.locale, ReducedMotion: () => false } : null, Console: { Log() {}, Warn: (m) => { pluginWarns.push(String(m)); calls.warns.push(String(m)); } }, Contracts: { Provide() {} },
   };
   const ctx = {
     GetService: (n) => services[n] || null,
-    CreateSignal: () => ({ Version: () => 0, Fire: () => {} }),
-    CreateEditor: (s) => { let txt = (s && (s.Text || s.text || s.text)) || (typeof s === "string" ? s : ""); const cbs = []; return { Text: () => txt, SetText: (v) => { txt = String(v); for (const f of cbs) f(txt); }, Changed: { Connect: (f) => { cbs.push(f); return { Disconnect() {} }; } }, Focus() {}, Focused: () => false, Blur() {} }; },
+    CreateSignal: () => redraws,
+    CreateEditor: (s) => { let txt = typeof opts.editorText === "string" ? opts.editorText : (s && (s.Text || s.text || s.text)) || (typeof s === "string" ? s : ""); let ver = 0; const cbs = []; return { Text: () => txt, Version: () => ver, SetText: (v) => { txt = String(v); ver++; for (const f of cbs) f(txt); }, Changed: { Connect: (f) => { cbs.push(f); return { Disconnect() {} }; } }, Focus() {}, Focused: () => false, Blur() {} }; },
     AddCodeBlock: (d) => reg.blocks.push(d), AddSlot: (d) => reg.slots.push(d), AddCodeBlockAction: (d) => reg.actions.push(d),
     AddSetting: (d) => reg.settings.push(d), AddComposerPill: (d) => reg.pills.push(d), AddSettingsPage: (d) => reg.pages.push(d),
     AddPanel: (d) => reg.panels.push(d), AddDialog: (d) => reg.dialogs.push(d), AddCommand: (d) => reg.commands.push(d), AddMenuItem: (d) => reg.menuItems.push(d),
   };
   factory(ctx);
   const submit = (ev) => { for (const f of submittedFns) f(ev); };
-  return { reg, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit };
+  return { reg, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit, calls, host, redraws, connected, themeChanged, events };
+}
+function signal() {
+  let ver = 0; const cbs = [];
+  return { Version: () => ver, Fire: (...a) => { ver++; for (const f of cbs) f(...a); }, Connect: (f) => { cbs.push(f); return { Disconnect() {} }; } };
+}
+// One surface's view: Memo keeps what a key drew until its version changes, as the host does.
+function newView() {
+  const kept = new Map();
+  const view = { builds: 0, Memo: (key, version, build) => {
+    const old = kept.get(key);
+    if (old && old.version === version) return old.node;
+    view.builds++;
+    const node = build();
+    kept.set(key, { version, node });
+    return node;
+  } };
+  return view;
 }
 let darkNow = true;
 let photoNow = false;
 const pluginWarns = [];
 const tick = () => new Promise((r) => setImmediate(r));
 
-module.exports = { loadPlugin, problems, pressables, pluginWarns, tick, setDark: (d) => { darkNow = d; }, photo: (on) => { photoNow = on; }, ROOT };
+module.exports = { loadPlugin, newView, problems, pressables, pluginWarns, tick, setDark: (d) => { darkNow = d; }, photo: (on) => { photoNow = on; }, ROOT };

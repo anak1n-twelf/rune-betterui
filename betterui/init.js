@@ -37,12 +37,12 @@ module.exports = plugin.defineWindow((ctx) => {
   const DialogSvc = svc("Dialog");
   const Layout = svc("Layout");
   const Composer = svc("Composer");
+  const Sessions = svc("Sessions");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.7.5", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.8.0", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
-  let renderVersion = 0;
   const blocks = new Map();
 
   // ---------------------------------------------------------------- persistence
@@ -59,50 +59,103 @@ module.exports = plugin.defineWindow((ctx) => {
     if (vars) for (const k of Object.keys(vars)) if (!(secrets && secrets[k])) out[k] = vars[k];
     return out;
   }
+  // What an answer of a card with a password field shows and saves: never its words, and the option
+  // picked only when the program spells it out.
+  const MASK = "••••";
+  function hasSecrets(block) {
+    if (Object.keys(block.secrets).length) return true;
+    const shared = sharedApiFor(block).box.secrets;
+    return Object.keys(block.sharedNames).some((n) => shared[n]);
+  }
+  function maskAnswer(answered, code) {
+    if (!answered) return null;
+    const choice = String(answered.choice === undefined || answered.choice === null ? "" : answered.choice);
+    return Object.assign({}, answered, { text: answered.text ? MASK : answered.text, choice: choice && String(code || "").indexOf(choice) >= 0 ? choice : (choice ? MASK : ""), masked: true });
+  }
   const dirty = new Set();
   let saveQueued = false;
+  function flushSaves() {
+    saveQueued = false;
+    const bySession = new Map();
+    for (const b of dirty) { if (!bySession.has(b.sessionId)) bySession.set(b.sessionId, []); bySession.get(b.sessionId).push(b); }
+    dirty.clear();
+    for (const [sid, list] of bySession) {
+      try {
+        const cur = Object.assign({}, saved.Get(sid) || {});
+        for (const b of list) {
+          const answered = b.answered && !b.answered.masked && hasSecrets(b) ? maskAnswer(b.answered, b.code) : b.answered || null;
+          cur[b.id] = { vars: publicVars(b.vars, b.secrets), local: b.localState, answered, secrets: Object.keys(b.secrets), retired: Object.keys(b.retired), at: Date.now() };
+        }
+        const keys = Object.keys(cur);
+        if (keys.length > MAX_SAVED) keys.sort((x, y) => (cur[x].at || 0) - (cur[y].at || 0)).slice(0, keys.length - MAX_SAVED).forEach((k) => delete cur[k]);
+        saved.Set(sid, cur);
+      } catch (e) { warn("save", e); }
+    }
+  }
   function queueSave(block) {
     if (!saved || !block.sessionId || block.streaming || block.transient) return;
     dirty.add(block);
     if (saveQueued) return;
     saveQueued = true;
-    const flush = () => {
-      saveQueued = false;
-      const bySession = new Map();
-      for (const b of dirty) { if (!bySession.has(b.sessionId)) bySession.set(b.sessionId, []); bySession.get(b.sessionId).push(b); }
-      dirty.clear();
-      for (const [sid, list] of bySession) {
-        try {
-          const cur = Object.assign({}, saved.Get(sid) || {});
-          for (const b of list) cur[b.id] = { vars: publicVars(b.vars, b.secrets), local: b.localState, answered: b.answered || null, secrets: Object.keys(b.secrets || {}), at: Date.now() };
-          const keys = Object.keys(cur);
-          if (keys.length > MAX_SAVED) keys.sort((x, y) => (cur[x].at || 0) - (cur[y].at || 0)).slice(0, keys.length - MAX_SAVED).forEach((k) => delete cur[k]);
-          saved.Set(sid, cur);
-        } catch (e) { warn("save", e); }
-      }
-    };
-    try { if (typeof task !== "undefined" && task.delay) task.delay(0.4, flush); else flush(); } catch (e) { flush(); }
+    if (!later(0.4, flushSaves)) flushSaves();
   }
-  function restore(block) {
-    if (!saved || !block.sessionId) return;
+  // Up to 0.7.5 the answer of a card with a password field was saved as sent. Its records are fixed
+  // the first time a card of the session is drawn: the store has no list of its sessions.
+  const cleaned = new Set();
+  function savedRecords(sid) {
+    const all = saved.Get(sid) || {};
+    if (cleaned.has(sid)) return all;
+    cleaned.add(sid);
+    let out = null;
+    for (const id of Object.keys(all)) {
+      const rec = all[id];
+      if (!rec || !rec.answered || rec.answered.masked || !Array.isArray(rec.secrets) || !rec.secrets.length) continue;
+      if (!out) out = Object.assign({}, all);
+      out[id] = Object.assign({}, rec, { answered: maskAnswer(rec.answered, "") });
+    }
+    if (!out) return all;
+    const fix = () => { try { saved.Set(sid, Object.assign({}, saved.Get(sid) || {}, out)); } catch (e) { warn("save", e); } };
+    if (!later(0, fix)) fix();
+    return out;
+  }
+  // Loads what this card saved. A card that streamed before finishing already has what was typed
+  // during the stream: those changes win over the saved record (keep).
+  function restore(block, prog, keep) {
+    block.restored = true;
+    for (const n of prog.secrets) markSecret(block, n);
+    if (!saved || !block.sessionId || (keep && keep.all)) return;
     try {
-      const rec = (saved.Get(block.sessionId) || {})[block.id];
+      const rec = savedRecords(block.sessionId)[block.id];
       if (!rec) return;
-      if (rec.vars) Object.assign(block.vars, rec.vars);
-      if (rec.local) Object.assign(block.localState, rec.local);
-      if (Array.isArray(rec.secrets)) for (const n of rec.secrets) { if (!block.secrets) block.secrets = {}; block.secrets[String(n).replace(/^[@$]/, "")] = true; }
-      if (rec.answered) block.answered = Object.assign({}, rec.answered, { undo: rec.answered.undo === undefined ? true : rec.answered.undo, mode: rec.answered.mode === "multi" ? "multi" : "once" });
-    } catch (e) { }
+      if (Array.isArray(rec.secrets)) for (const n of rec.secrets) block.secrets[cleanName(n)] = true;
+      if (rec.vars) {
+        const vars = publicVars(rec.vars, block.secrets);
+        for (const k of Object.keys(vars)) if (!keep || !keep.vars[k]) block.vars[k] = vars[k];
+      }
+      if (rec.local) {
+        for (const path of Object.keys(rec.local)) {
+          const cur = block.localState[path];
+          block.localState[path] = cur ? Object.assign({}, rec.local[path], cur) : Object.assign({}, rec.local[path]);
+        }
+      }
+      if (Array.isArray(rec.retired)) for (const hash of rec.retired) block.retired[hash] = true;
+      if (rec.answered && !block.answered) {
+        block.answered = Object.assign({}, rec.answered, { undo: rec.answered.undo === undefined ? true : rec.answered.undo, mode: rec.answered.mode === "multi" ? "multi" : "once" });
+        // An @password of another card can be in this one's answer, which its own record can't tell.
+        for (const n of prog.sharedNames) block.sharedNames[n] = true;
+        if (!block.answered.masked && hasSecrets(block)) { block.answered = maskAnswer(block.answered, prog.code); queueSave(block); }
+      }
+    } catch (e) { warn("restore", e); }
   }
-
   // ------------------------------------------------- shared (@name) session state
   // One plain-data box per session (keyed by sessionId, "local" without one), kept in this
   // closure — never on a block — and persisted under Store "shared", secret names excluded.
   function cleanName(name) { return String(name || "").replace(/^[@$]/, ""); }
+  function newBox(sid) { return { vars: {}, initials: {}, secrets: {}, rev: 0, sid }; }
   function sharedBox(key, sid) {
     let box = sessionShared.get(key);
     if (box) return box;
-    box = { vars: {}, initials: {}, secrets: {}, sid: sid || null };
+    box = newBox(sid);
     sessionShared.set(key, box);
     if (sid && savedShared) {
       try {
@@ -135,41 +188,31 @@ module.exports = plugin.defineWindow((ctx) => {
         try { savedShared.Set(s, { vars: publicVars(box.vars, box.secrets), initials: publicVars(box.initials, box.secrets), secrets: Object.keys(box.secrets || {}), at: Date.now() }); } catch (e) { warn("save shared", e); }
       }
     };
-    try { if (typeof task !== "undefined" && task.delay) task.delay(0.4, flush); else flush(); } catch (e) { flush(); }
+    if (!later(0.4, flush)) flush();
   }
   // The accessor handed to lang.evaluateProgram for one block's session.
   function sharedApiFor(block) {
-    if (block && block.transient) {
-      const box = block.sharedBox || (block.sharedBox = { vars: {}, initials: {}, secrets: {}, sid: null });
-      const hasOwnT = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
-      return {
-        box, sid: null,
-        get: (n) => hasOwnT(box.vars, n) ? box.vars[n] : undefined,
-        has: (n) => hasOwnT(box.vars, n),
-        set: (n, v) => { box.vars[n] = v; },
-        setInitial: (n, v) => { if (!hasOwnT(box.initials, n)) box.initials[n] = v; },
-        getInitial: (n) => box.initials[n],
-        hasInitial: (n) => hasOwnT(box.initials, n),
-      };
-    }
-    const sid = block && block.sessionId ? String(block.sessionId) : null;
-    const box = sharedBox(sid || "local", sid);
+    const sid = !block.transient && block.sessionId ? String(block.sessionId) : null;
+    const box = block.transient ? block.sharedBox : sharedBox(sid || "local", sid);
+    const own = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
     return {
       box, sid,
-      get: (n) => Object.prototype.hasOwnProperty.call(box.vars, n) ? box.vars[n] : undefined,
-      has: (n) => Object.prototype.hasOwnProperty.call(box.vars, n),
-      set: (n, v) => { box.vars[n] = v; queueSaveShared(sid); },
-      setInitial: (n, v) => { if (!Object.prototype.hasOwnProperty.call(box.initials, n)) box.initials[n] = v; },
+      get: (n) => own(box.vars, n) ? box.vars[n] : undefined,
+      has: (n) => own(box.vars, n),
+      set: (n, v) => { if (own(box.vars, n) && box.vars[n] === v) return; box.vars[n] = v; box.rev++; queueSaveShared(sid); },
+      setInitial: (n, v) => { if (!own(box.initials, n)) box.initials[n] = v; },
       getInitial: (n) => box.initials[n],
-      hasInitial: (n) => Object.prototype.hasOwnProperty.call(box.initials, n),
+      hasInitial: (n) => own(box.initials, n),
     };
   }
-  function setSharedVar(block, name, value) {
+  function setSharedVar(block, name, value, from) {
     const n = cleanName(name);
     if (!n || !block) return;
-    sharedApiFor(block).set(n, value);
-    if (!block.sharedNames || typeof block.sharedNames !== "object") block.sharedNames = {};
+    const api = sharedApiFor(block);
+    api.set(n, value);
     block.sharedNames[n] = true;
+    syncFields(block, "@" + n, from);
+    if (api.sid) for (const b of blocks.values()) if (b !== block && b.sessionId === api.sid) syncFields(b, "@" + n);
     bump();
   }
   function getSharedVar(block, name) {
@@ -177,52 +220,53 @@ module.exports = plugin.defineWindow((ctx) => {
     return v === undefined ? null : v;
   }
   function resetSharedVar(block, name) {
-    const n = cleanName(name);
-    const api = sharedApiFor(block);
-    const init = api.getInitial(n);
-    api.set(n, init === undefined ? null : init);
+    const init = sharedApiFor(block).getInitial(cleanName(name));
+    setSharedVar(block, name, init === undefined ? null : init);
   }
-  function declaredSharedNames(block) {
-    const out = [];
-    if (block && Array.isArray(block.stmts)) for (const s of block.stmts) if (s && s.shared && out.indexOf(s.name) < 0) out.push(s.name);
-    if (block && block.sharedDecls) for (const n of Object.keys(block.sharedDecls)) if (out.indexOf(n) < 0) out.push(n);
-    return out;
-  }
-  function resetDeclaredShared(block) { for (const n of declaredSharedNames(block)) resetSharedVar(block, n); }
-  // Bound editors write block.vars[bind] directly (components' editorFor) and bindingOf gives
-  // "@nombre" for shared state: move those writes into the session box here, on changed().
-  function syncSharedFromBlock(block) {
-    if (!block || !block.vars) return;
-    const api = sharedApiFor(block);
-    for (const k of Object.keys(block.vars)) {
-      if (k[0] !== "@") continue;
-      const n = k.slice(1);
-      if (n && api.get(n) !== block.vars[k]) api.set(n, block.vars[k]);
-      delete block.vars[k];
+  function resetDeclaredShared(block) { for (const n of Object.keys(block.sharedDecls)) resetSharedVar(block, n); }
+  // A field follows its variable when something other than typing in it (`from`) sets it. Never from a
+  // render: that would move the caret of whoever is typing.
+  function syncFields(block, bind, from) {
+    for (const id of Object.keys(block.fields)) {
+      const info = block.fields[id];
+      if (id === from || (bind !== null && info.bind !== bind)) continue;
+      const want = info.bind ? L.str(valueOf(block, info.bind)) : info.initial;
+      try { const ed = block.editors[id]; if (ed.Text() !== want) { info.quiet = want; ed.SetText(want); } } catch (e) { }
     }
+  }
+  function valueOf(block, bind) {
+    if (bind[0] === "@" || block.sharedNames[bind]) return getSharedVar(block, bind);
+    return block.vars[bind] !== undefined ? block.vars[bind] : block.initials[bind];
   }
   // h.secret(nombre): the named state (block or shared, name may carry a sigil or be a binding)
   // is kept out of the Store from now on; the first marking re-saves without the value.
   function markSecret(block, name) {
-    if (!block || name === undefined || name === null) return;
-    const n = cleanName(name && typeof name === "object" ? String(name.bind || "") : String(name));
-    if (!n) return;
-    if (!block.secrets || typeof block.secrets !== "object") block.secrets = {};
-    const firstBlock = !block.secrets[n];
-    block.secrets[n] = true;
+    const n = cleanName(name);
+    if (!block || !n) return;
     const api = sharedApiFor(block);
-    const firstShared = !api.box.secrets[n];
+    if (block.secrets[n] && api.box.secrets[n]) return;
+    block.secrets[n] = true;
     api.box.secrets[n] = true;
-    if (firstBlock || firstShared) { queueSave(block); queueSaveShared(api.sid); }
+    if (block.vars[n] !== undefined) queueSave(block);
+    if (api.has(n)) queueSaveShared(api.sid);
   }
-  function isLocked(block) { return !!(block && (block.retired || (block.answered && block.answered.mode !== "multi"))); }
+  function isRetired(block, prog) { return !!(prog && block.retired[prog.hash]); }
+  function isLocked(block, prog) { return !!(block.readOnly || isRetired(block, prog) || (block.answered && block.answered.mode !== "multi")); }
 
   // ---------------------------------------------------------------- helpers
   function warn(what, e) { try { if (Console) Console.Warn("betterui: " + what + ": " + (e && e.message ? e.message : e)); } catch (x) { } }
-  function bump() { renderVersion++; try { changed.Fire(); } catch (e) { } }
+  // Runs `fn` after `seconds`; false when the host has no scheduler.
+  function later(seconds, fn) {
+    try { if (typeof task !== "undefined" && task.delay) { task.delay(seconds, fn); return true; } } catch (e) { }
+    return false;
+  }
+  // Asks for a redraw. Every surface runs again, but a card is built again only when its version
+  // (cardVersion) moves: `touch` says one card's own state changed.
+  function bump() { try { changed.Fire(); } catch (e) { } }
+  function touch(block) { block.rev++; bump(); }
   function t(key, vars) {
     try { if (I18n) { const s = I18n.T(key, vars || {}); if (s && s !== key) return s; } } catch (e) { }
-    const en = { sent: "Sent: {{text}}", change: "Change", choose: "Choose…", total: "total", ofTotal: "{{done}} of {{total}}", building: "Building view…", copied: "Copied", sendFailed: "Couldn't send the reply", reset: "Reset", send: "Send", next: "Next", previous: "Previous", search: "Search…", noResults: "No results", noData: "No data", errRequired: "This field is required.", errEmail: "Enter a valid email.", errUrl: "Enter a valid URL.", errNumber: "Enter a valid number.", errHhmm: "Use the HH:MM format.", errMinLen: "At least {{n}} characters.", errMaxLen: "At most {{n}} characters.", errMin: "At least {{n}}.", errMax: "At most {{n}}.", styleDefault: "Apple (default)", styleDarkTitle: "Style in dark mode", styleDarkDesc: "Colors of BetterUI cards while the app is dark.", styleLightTitle: "Style in light mode", styleLightDesc: "Colors of BetterUI cards while the app is light.", styleGallery: "Styles", styleGalleryDesc: "Each style on its own background. Click one to use it in its mode.", stylePageDesc: "How BetterUI cards look in the chat", copy: "Copy", copyCsv: "Copy CSV", expand: "Expand", pin: "Pin", unpin: "Unpin", copyProgram: "Copy program", savedTitle: "Saved", savedPanelTitle: "BetterUI", savedDesc: "BetterUI cards you pinned, in any chat.", savedEmpty: "No saved cards yet. Pin one from its card.", savedUntitled: "Untitled card", pinned: "Pinned", unpinned: "Unpinned", delete: "Delete", deleted: "Deleted", open: "Open", close: "Close", importTitle: "Import program", importDesc: "Paste a BetterUI program (comment or ui fence) to preview and save it.", importSave: "Save", importInvalid: "That program doesn't look valid.", copyFailed: "Couldn't copy to the clipboard", unavailable: "Not available here", savedCommand: "Open saved cards", importCommand: "Import a BetterUI program", preview: "Preview", scrollHint: "Scroll for more", minPickOne: "Choose at least {{n}} option.", minPick: "Choose at least {{n}} options.", columnN: "Column {{n}}", changes: "Changes", before: "Before", after: "After", rowsCount: "{{shown}} of {{total}} rows", reviews: "{{n}} reviews", buy: "Buy", movePrev: "Move to the previous column", moveNext: "Move to the next column", noCards: "No cards", cardClosed: "Closed", cardClosedTip: "Locked after a new message. Still readable; you can expand, pin or copy it.", stylePreviewTitle: "Live preview", stylePreviewSample: "Sample card", stylePreviewSub: "How cards appear in your chat", stylePreviewAction: "Apply" };
+    const en = { sent: "Sent: {{text}}", change: "Change", choose: "Choose…", total: "total", ofTotal: "{{done}} of {{total}}", building: "Building view…", copied: "Copied", sendFailed: "Couldn't send the reply", reset: "Reset", send: "Send", next: "Next", previous: "Previous", search: "Search…", noResults: "No results", noData: "No data", errRequired: "This field is required.", errEmail: "Enter a valid email.", errUrl: "Enter a valid URL.", errNumber: "Enter a valid number.", errHhmm: "Use the HH:MM format.", errMinLen: "At least {{n}} characters.", errMaxLen: "At most {{n}} characters.", errMin: "At least {{n}}.", errMax: "At most {{n}}.", styleDefault: "Apple (default)", styleDarkTitle: "Style in dark mode", styleDarkDesc: "Colors of BetterUI cards while the app is dark.", styleLightTitle: "Style in light mode", styleLightDesc: "Colors of BetterUI cards while the app is light.", styleGallery: "Styles", styleGalleryDesc: "Each style on its own background. Click one to use it in its mode.", stylePageDesc: "How BetterUI cards look in the chat", copy: "Copy", copyCsv: "Copy CSV", expand: "Expand", pin: "Pin", unpin: "Unpin", copyProgram: "Copy program", savedTitle: "Saved", savedPanelTitle: "BetterUI", savedDesc: "BetterUI cards you pinned, in any chat.", savedEmpty: "No saved cards yet. Pin one from its card.", savedUntitled: "Untitled card", pinned: "Pinned", unpinned: "Unpinned", delete: "Delete", deleted: "Deleted", open: "Open", close: "Close", importTitle: "Import program", importDesc: "Paste a BetterUI program (comment or ui fence) to preview and save it.", importSave: "Save", importInvalid: "That program doesn't look valid.", copyFailed: "Couldn't copy to the clipboard", unavailable: "Not available here", savedCommand: "Open saved cards", importCommand: "Import a BetterUI program", preview: "Preview", scrollHint: "Scroll for more", minPickOne: "Choose at least {{n}} option.", minPick: "Choose at least {{n}} options.", columnN: "Column {{n}}", changes: "Changes", before: "Before", after: "After", rowsCount: "{{shown}} of {{total}} rows", reviews: "{{n}} reviews", buy: "Buy", movePrev: "Move to the previous column", moveNext: "Move to the next column", noCards: "No cards", cardClosed: "Closed", cardClosedTip: "Locked after a new message. Still readable; you can expand, pin or copy it.", stylePreviewTitle: "Live preview", stylePreviewSample: "Sample card", stylePreviewSub: "How cards appear in your chat", stylePreviewAction: "Apply", tooBig: "This card is too large to draw." };
     return String(en[key] || key).replace(/\{\{(\w+)\}\}/g, (_, k) => (vars && vars[k] !== undefined ? String(vars[k]) : ""));
   }
 
@@ -280,68 +324,132 @@ module.exports = plugin.defineWindow((ctx) => {
     return c;
   }
 
-  // SVG → image ids, with a small LRU so a theme switch or a long session doesn't pile them up.
+  // SVG → image ids, with a small LRU so a theme switch or a long session doesn't pile them up. A
+  // card kept by its memo goes on drawing its images, so freeing one makes the cards that use it
+  // build again (`gone` is in their version).
   const svgCache = new Map();
-  function svgImage(svg) {
+  function svgImage(svg, user) {
     if (!Images) return null;
-    if (svgCache.has(svg)) { const id = svgCache.get(svg); svgCache.delete(svg); svgCache.set(svg, id); return id; }
-    let id = null;
-    try { id = Images.FromSvg(svg); } catch (e) { warn("svg", e); }
-    if (!id) return null;
-    svgCache.set(svg, id);
+    let hit = svgCache.get(svg);
+    if (hit) svgCache.delete(svg);
+    else {
+      let id = null;
+      try { id = Images.FromSvg(svg); } catch (e) { warn("svg", e); }
+      if (!id) return null;
+      hit = { id, users: new Set() };
+    }
+    hit.users.add(user);
+    svgCache.set(svg, hit);
     while (svgCache.size > MAX_SVGS) {
       const [k, old] = svgCache.entries().next().value;
       svgCache.delete(k);
-      try { Images.Release(old); } catch (e) { }
+      for (const r of old.users) r.gone++;
+      try { Images.Release(old.id); } catch (e) { }
     }
-    return id;
+    return hit.id;
   }
-
   let motion = true;
   try { motion = !(App && App.ReducedMotion && App.ReducedMotion()); if (App && App.ReducedMotionChanged) App.ReducedMotionChanged.Connect((r) => { motion = !r; bump(); }); } catch (e) { }
 
   // ---------------------------------------------------------------- blocks
+  // A program, read once per code: its statements, what identifies it and what it uses.
   // Stable card id: Card(…, {id: "viaje"}) is the same block across messages of one chat
   // (key sid + ":id:" + id, store key "id:viaje"), so its $state/answered carry over when a
-  // later program reuses the id. Extracted statically from the code and cached by code text.
-  const idCache = new Map();
-  function stableIdOf(code) {
-    const text = String(code || "");
-    if (idCache.has(text)) return idCache.get(text);
-    let id = null;
-    try { id = L.stableCardId ? L.stableCardId(text) : null; } catch (e) { id = null; }
-    if (idCache.size > MAX_BLOCKS) idCache.delete(idCache.keys().next().value);
-    idCache.set(text, id);
-    return id;
+  // later program reuses the id.
+  const FIELDS = ["Input", "TextField", "TextArea"];
+  const ANSWERS = FIELDS.concat(["Button", "Submit", "Choice", "Options", "OptionList", "Option", "Suggestions", "FollowUps", "Segmented", "Select", "Wizard", "Item", "Link", "Sources", "ProductCard"]);
+  function readProgram(code) {
+    const stmts = L.parseProgram(code);
+    const names = {}, secrets = {};
+    let answers = false;
+    for (const s of stmts) {
+      if (s.shared) names[s.name] = true;
+      L.walkAst(s.ast, (n) => {
+        if (n.k === "shared") names[n.name] = true;
+        if (n.k !== "call") return;
+        if (ANSWERS.indexOf(n.name) >= 0) answers = true;
+        if (FIELDS.indexOf(n.name) < 0) return;
+        const opts = n.args[n.args.length - 1];
+        if (!opts || opts.k !== "map" || !opts.entries.some((e) => e.key === "type" && e.value.k === "lit" && String(e.value.v).toLowerCase() === "password")) return;
+        for (const a of n.args) if (a.k === "state" || a.k === "shared") secrets[a.name] = true;
+      });
+    }
+    const stable = L.cardIdOf(stmts);
+    const fp = fnv(code), hash = fp + "." + code.length;
+    return { code, stmts, fp, hash, id: stable ? "id:" + stable : hash, stable: !!stable, sharedNames: Object.keys(names), secrets: Object.keys(secrets), answers, info: null, tooBig: code.length > L.MAX_CODE };
   }
-  function keyFor(sid, code) {
-    const stable = stableIdOf(code);
-    const base = sid || "local";
-    return stable ? base + ":id:" + stable : base + ":" + fnv(String(code || "")) + "." + String(code || "").length;
+  const programs = new Map();
+  function programFor(code) {
+    let p = programs.get(code);
+    if (p) programs.delete(code); else p = readProgram(code);
+    programs.set(code, p);
+    if (programs.size > MAX_BLOCKS) programs.delete(programs.keys().next().value);
+    return p;
   }
-  function blockFor(props) {
-    const code = String(props.code || "");
-    const sid = props.sessionId || null;
-    const streaming = !!props.streaming;
-    const stable = stableIdOf(code);
-    const id = stable ? "id:" + stable : fnv(code) + "." + code.length;
-    const key = stable ? (sid || "local") + ":id:" + stable : (sid || "local") + ":" + id;
-    let b = blocks.get(key);
+  function keyFor(sid, prog) { return (sid || "local") + ":" + prog.id; }
+
+  let uids = 0;
+  // Plain data only: the host refuses an assignment that makes a cycle.
+  function newBlock(key, id, sid) {
+    return { uid: ++uids, rev: 0, key, id, sessionId: sid, code: "", stmts: null, vars: {}, initials: {}, editors: {}, fields: {}, localState: {}, answered: null, secrets: {}, sharedNames: {}, sharedDecls: {}, retired: {}, streaming: false, restored: false, edited: {} };
+  }
+  function keepBlock(b) {
+    blocks.delete(b.key);
+    blocks.set(b.key, b);
+    while (blocks.size > MAX_BLOCKS) {
+      const old = blocks.values().next().value;
+      if (dirty.has(old)) flushSaves();
+      blocks.delete(old.key);
+    }
+  }
+  // A fence that still streams has other code on every fragment: it stays one provisional block, the
+  // one whose code it continues, and becomes the card's own block when it ends.
+  const growing = new Map();
+  function grownFrom(list, code) {
+    let b = null;
+    for (const x of list) if (code.indexOf(x.code) === 0 && (!b || x.code.length > b.code.length)) b = x;
+    return b;
+  }
+  function growingBlock(sid, code) {
+    const key = sid || "local";
+    const list = growing.get(key) || [];
+    let b = grownFrom(list, code);
     if (!b) {
-      b = { key, id, sessionId: sid, code: null, stmts: null, vars: {}, initials: {}, editors: {}, localState: {}, answered: null, env: null, secrets: {}, sharedNames: {}, sharedDecls: {}, retired: false };
-      blocks.set(key, b);
-      if (!streaming) restore(b);
-      while (blocks.size > MAX_BLOCKS) blocks.delete(blocks.keys().next().value);
-    } else { blocks.delete(key); blocks.set(key, b); }
-    if (streaming && b.retired) b.retired = false;
+      b = newBlock(key + ":live", "live", sid);
+      list.push(b);
+      if (list.length > 4) list.shift();
+      growing.set(key, list);
+      if (growing.size > 8) growing.delete(growing.keys().next().value);
+    }
+    return b;
+  }
+  function takeGrown(sid, code) {
+    const list = growing.get(sid || "local") || [];
+    const b = grownFrom(list, code);
+    if (b) list.splice(list.indexOf(b), 1);
+    return b;
+  }
+  function blockFor(sid, prog, streaming) {
+    const key = keyFor(sid, prog);
+    let b = streaming && !prog.stable ? growingBlock(sid, prog.code) : blocks.get(key);
+    if (!b) {
+      b = streaming ? null : takeGrown(sid, prog.code);
+      if (b) {
+        b.key = key; b.id = prog.id;
+        if (!b.restored) { restore(b, prog, { all: b.editedAll, vars: b.edited }); syncFields(b, null); }
+      } else { b = newBlock(key, prog.id, sid); restore(b, prog); }
+    }
+    if (!streaming || prog.stable) keepBlock(b);
+    if (streaming) delete b.retired[prog.hash];
     b.streaming = streaming;
-    if (b.code !== code) { b.stmts = L.parseProgram(code); b.code = code; }
+    b.code = prog.code;
+    b.stmts = prog.stmts;
     return b;
   }
 
   async function sendPrompt(block, text) {
     const s = String(text || "").trim();
-    if (!s || !block.sessionId || !Server) return false;
+    if (!s || block.readOnly || !block.sessionId || !Server) return false;
     try {
       await Server.RequestAsync("POST", "/api/session/" + encodeURIComponent(block.sessionId) + "/prompt", { text: s, metadata: { displayText: s.slice(0, 120), source: "betterui" } });
       return true;
@@ -351,20 +459,19 @@ module.exports = plugin.defineWindow((ctx) => {
   // reply(texto, "once"|"multi"): "once" (default) locks the card until undo/reset;
   // "multi" records the answer but does not lock, so the card can reply again. Either way
   // answered.undo is set so the footer shows the Change button (components paint it).
-  function reply(block, text, choice, mode) {
-    if (block && block.retired) return;
+  function reply(block, prog, text, choice, mode) {
+    if (isLocked(block, prog)) return;
     const s = L.str(text).trim();
     if (!s) return;
-    const m = mode === "multi" ? "multi" : "once";
-    if (block.answered && block.answered.mode !== "multi") return;
-    const prev = block.answered || null;
-    const mine = { text: s.length > 140 ? s.slice(0, 137) + "…" : s, choice: choice !== undefined ? L.str(choice) : s, undo: true, mode: m };
+    const prev = block.answered;
+    let mine = { text: s.length > 140 ? s.slice(0, 137) + "…" : s, choice: choice !== undefined ? L.str(choice) : s, undo: true, mode: mode === "multi" ? "multi" : "once" };
+    if (hasSecrets(block)) mine = maskAnswer(mine, prog.code);
     block.answered = mine;
-    bump(); queueSave(block);
+    touch(block); queueSave(block);
     sendPrompt(block, s).then((ok) => {
       if (ok) return;
       if (block.answered === mine) block.answered = prev;
-      bump(); queueSave(block);
+      touch(block); queueSave(block);
       try { if (Toast) Toast.Error(t("sendFailed")); } catch (e) { }
     });
   }
@@ -378,67 +485,60 @@ module.exports = plugin.defineWindow((ctx) => {
     return false;
   }
 
-  // Shared by the copy() language action and the Code/DiffCard/DataTable copy buttons:
-  // probe a Clipboard service first, then System.CopyText; with neither, an error toast
-  // (copyFailed) and false — callers never throw on a missing clipboard service.
-  function copy(s) {
+  // Every copy goes through here: the copy() action, links, the copy buttons and Copy program.
+  function copy(s, quiet) {
     if (!s) return false;
     let done = false;
+    try { if (System) { System.CopyText(s); done = true; } } catch (e) { }
     try {
-      const Clip = svc("Clipboard");
-      if (Clip && typeof Clip.CopyText === "function") { Clip.CopyText(s); done = true; }
-      else if (Clip && typeof Clip.SetText === "function") { Clip.SetText(s); done = true; }
-    } catch (e) { }
-    if (!done) { try { if (System && typeof System.CopyText === "function") { System.CopyText(s); done = true; } } catch (e) { } }
-    try {
-      if (done) { if (Toast) Toast.Success(t("copied"), s.length > 80 ? s.slice(0, 77) + "…" : s); }
-      else if (Toast) Toast.Error(t("copyFailed"));
+      if (!Toast) return done;
+      if (!done) Toast.Error(t("copyFailed"));
+      else if (quiet) Toast.Success(t("copied"));
+      else Toast.Success(t("copied"), s.length > 80 ? s.slice(0, 77) + "…" : s);
     } catch (e) { }
     return done;
   }
-  // Copies a whole program (its hidden-comment transport). Probes a Clipboard service first,
-  // then System.CopyText; when neither is available the fallback is an error toast.
-  function copyProgram(code) {
-    const s = programText(code);
-    if (!s) return false;
-    let done = false;
-    try {
-      const Clip = svc("Clipboard");
-      if (Clip && typeof Clip.CopyText === "function") { Clip.CopyText(s); done = true; }
-      else if (Clip && typeof Clip.SetText === "function") { Clip.SetText(s); done = true; }
-    } catch (e) { }
-    if (!done) { try { if (System && typeof System.CopyText === "function") { System.CopyText(s); done = true; } } catch (e) { } }
-    try {
-      if (done) { if (Toast) Toast.Success(t("copied")); }
-      else if (Toast) Toast.Error(t("copyFailed"));
-    } catch (e) { }
-    return done;
-  }
+  function copyProgram(code) { return copy(programText(code), true); }
 
   // setVar routes "@nombre" (and any name this program uses as @name) to the session box and
   // everything else to the card: components hand us bindingOf() output unchanged.
-  function setVar(block, name, value) {
-    if (typeof name === "string" && name[0] === "@") { setSharedVar(block, name, value); return; }
-    if (block.sharedNames && block.sharedNames[name]) { setSharedVar(block, name, value); return; }
-    block.vars[name] = value; bump(); queueSave(block);
+  function setVar(block, name, value, from) {
+    if (name[0] === "@" || block.sharedNames[name]) { setSharedVar(block, name, value, from); return; }
+    block.vars[name] = value;
+    block.edited[name] = true;
+    syncFields(block, name, from);
+    touch(block); queueSave(block);
   }
 
-  function run(block, action, label) {
-    if (block && block.retired) return;
+  function resetCard(block, prog) {
+    block.vars = Object.assign({}, block.initials); block.localState = {}; block.answered = null; block.editedAll = true; block.edited = {};
+    delete block.retired[prog.hash];
+    resetDeclaredShared(block);
+    syncFields(block, null);
+    touch(block); queueSave(block);
+  }
+
+  function run(block, prog, action, label) {
+    if (isRetired(block, prog)) return;
     if (action === undefined || action === null) return;
     action = L.unbind(action);
-    if (typeof action === "string" || typeof action === "number") { reply(block, String(action), label !== undefined ? label : action); return; }
+    if (typeof action === "string" || typeof action === "number") { reply(block, prog, String(action), label !== undefined ? label : action); return; }
     const call = action.action;
     if (!call) return;
+    // A saved or imported card only shows: nothing in it may write or send.
+    if (block.readOnly && ["copy", "open", "seq"].indexOf(call.name) < 0) return;
     let c = null;
-    try { if (block.stmts) c = L.evaluateProgram(block.stmts, block, sharedApiFor(block)).ctx; } catch (e) { }
+    try { c = L.evaluateProgram(prog.stmts, block, sharedApiFor(block)).ctx; } catch (e) { }
     if (!c) return;
     const ev = (x) => L.evalAst(x, c, []);
     const a0 = call.args[0];
     // Action targets: $state (card) or @state (session), with the same read/write verbs.
     const targetOf = (a) => (a && a.k === "state" ? { name: a.name, shared: false } : a && a.k === "shared" ? { name: a.name, shared: true } : null);
-    const readOf = (t) => t.shared ? (typeof c.getShared === "function" ? c.getShared(t.name) : getSharedVar(block, t.name)) : c.getState(t.name);
-    const writeOf = (t, v) => { if (t.shared) setSharedVar(block, t.name, v); else setVar(block, t.name, v); };
+    const readOf = (t) => t.shared ? c.getShared(t.name) : c.getState(t.name);
+    const writeOf = (t, v) => {
+      if (!L.fits(v)) { warn("action " + call.name, "the value is too large"); return; }
+      if (t.shared) setSharedVar(block, t.name, v); else setVar(block, t.name, v);
+    };
     try {
       switch (call.name) {
         case "set": { const t = targetOf(a0); if (t) writeOf(t, ev(call.args[1])); return; }
@@ -448,61 +548,104 @@ module.exports = plugin.defineWindow((ctx) => {
         case "remove": { const t = targetOf(a0); if (!t) return; const v = ev(call.args[1]); writeOf(t, L.listOf(readOf(t)).filter((x) => !(x == v))); return; }
         case "reset": {
           const t = targetOf(a0);
-          if (t && t.shared) resetSharedVar(block, t.name);
-          else if (t) block.vars[t.name] = block.initials[t.name];
-          else { block.vars = Object.assign({}, block.initials); block.localState = {}; block.answered = null; block.retired = false; resetDeclaredShared(block); for (const k of Object.keys(block.editors)) { try { block.editors[k].SetText(""); } catch (e) { } } }
-          bump(); queueSave(block); return;
+          if (!t) resetCard(block, prog);
+          else if (t.shared) resetSharedVar(block, t.name);
+          else setVar(block, t.name, block.initials[t.name]);
+          return;
         }
-        case "reply": reply(block, L.str(ev(a0)), label, call.args[1] !== undefined ? L.str(ev(call.args[1])) : undefined); return;
+        case "reply": reply(block, prog, L.str(ev(a0)), label, call.args[1] !== undefined ? L.str(ev(call.args[1])) : undefined); return;
         case "open": { const url = L.str(ev(a0)); if (/^https?:\/\//i.test(url)) copy(url); return; }  // inline only: no browser
         case "copy": copy(L.str(ev(a0))); return;
-        case "seq": for (const x of call.args) { const v = ev(x); if (v && v.action) run(block, v, label); } return;
+        case "seq": for (const x of call.args) { const v = ev(x); if (v && v.action) run(block, prog, v, label); } return;
       }
     } catch (e) { warn("action " + call.name, e); }
   }
 
   // ---------------------------------------------------------------- render
-  const h = {
-    ui, t, color, svg: svgImage, block: null, streaming: false, motion,
-    run, reply, isReply,
-    // h.locked(): this card already answered in "once" mode. `this` is the per-block context
-    // (rendererFor overrides both below), so no argument is needed from components.
-    locked: function () { return isLocked(this && this.block ? this.block : h.block); },
-    isLocked: (block) => isLocked(block),
-    secret: function (name) { const b = (this && this.block) || h.block; if (b) markSecret(b, name); },
-    createEditor: (s) => ctx.CreateEditor(s),
-    changed: (block) => { bump(); queueSave(block); },
-    undoAnswer: (block) => { block.answered = null; bump(); queueSave(block); },
-    copy,
-    warn,
-  };
-  // One renderer per block: its handlers keep that block, whatever renders after it. Kept beside
-  // the block, never on it: the host refuses an assignment that makes a cycle (block ↔ handlers).
+  const h = { ui, t, color, isReply, copy, warn, createEditor: (s) => ctx.CreateEditor(s) };
+  // One renderer per block and program: its handlers keep both, whatever renders after it (two
+  // programs with the same card id share one block). Kept beside the block, never on it.
+  // It also keeps what its last build drew that changes by itself (`live`), for cardVersion.
   const renderers = new Map();
-  function rendererFor(block) {
-    let r = renderers.get(block.key);
-    if (!r || r.block !== block) {
+  function rendererFor(block, prog, flat) {
+    const key = block.uid + "|" + (block.streaming ? "live" : prog.hash) + (flat ? "|flat" : "");
+    let r = renderers.get(key);
+    if (r) renderers.delete(key);
+    else {
+      r = { uid: ++uids, prog, gone: 0, liveNow: null, liveRev: 0, live: { editors: [], images: [], videos: [] } };
+      const own = r;
       const bh = Object.create(h);
       bh.block = block;
-      bh.setVar = (name, v) => setVar(block, name, v);
-      bh.setShared = (name, v) => setSharedVar(block, name, v);
-      bh.getShared = (name) => getSharedVar(block, name);
-      bh.locked = () => isLocked(block);
-      bh.isLocked = (b) => isLocked(b || block);
+      bh.flat = flat;
+      bh.run = (b, action, label) => run(block, own.prog, action, label);
+      bh.reply = (b, text, choice, mode) => reply(block, own.prog, text, choice, mode);
+      bh.undoAnswer = () => { block.answered = null; touch(block); queueSave(block); };
+      bh.setVar = (name, v, from) => setVar(block, name, v, from);
+      bh.valueOf = (name) => valueOf(block, name);
+      bh.locked = () => isLocked(block, own.prog);
+      bh.readOnly = () => !!block.readOnly;
       bh.secret = (name) => markSecret(block, name);
-      bh.changed = (b) => { const bb = b || block; syncSharedFromBlock(bb); bump(); queueSave(bb); };
+      bh.changed = () => { touch(block); queueSave(block); };
       bh.local = (path, k) => { const o = block.localState[path]; return o ? o[k] : undefined; };
-      bh.setLocal = (path, k, v) => { block.localState[path] = Object.assign({}, block.localState[path] || {}, { [k]: v }); bump(); queueSave(block); };
-      r = { block, h: bh, R: Components.create(bh) };
-      renderers.set(block.key, r);
-      while (renderers.size > MAX_BLOCKS) renderers.delete(renderers.keys().next().value);
+      bh.setLocal = (path, k, v) => {
+        const o = block.localState[path];
+        if (o && o[k] === v) return;
+        block.localState[path] = Object.assign({}, o || {}, { [k]: v });
+        touch(block); queueSave(block);
+      };
+      bh.svg = (svg) => { const id = svgImage(svg, own); if (id) own.live.images.push(id); return id; };
+      bh.sawEditor = (ed) => { own.live.editors.push(ed); };
+      bh.sawImage = (src) => { try { if (Images) own.live.images.push(Images.Load(src)); } catch (e) { } };
+      bh.sawVideo = (src) => { own.live.videos.push(src); };
+      r.R = Components.create(bh);
+      r.h = bh;
     }
+    renderers.set(key, r);
+    if (renderers.size > MAX_BLOCKS) renderers.delete(renderers.keys().next().value);
+    r.prog = prog;
     r.h.streaming = block.streaming;
     r.h.motion = motion;
-    r.h.flat = inDialogKey === block.key;
-    return r.R;
+    return r;
   }
   const C_TOP = new Set(Object.keys(Components.create(h).C));
+
+  function memo(view, key, version, make) {
+    try { if (view && typeof view.Memo === "function") return view.Memo(key, version, make); } catch (e) { warn("memo", e); }
+    return make();
+  }
+  // What every card draws with: mode, photo, chosen styles, theme, motion and language.
+  function look() {
+    let locale = "";
+    try { if (App) locale = App.Locale(); } catch (e) { }
+    return [isDark() ? 1 : 0, overPhoto() ? 1 : 0, styleVersion(), themeVersion, motion ? 1 : 0, locale].join(":");
+  }
+  // What a native node inside a memo shows by itself: a field's text, caret and focus, an image that
+  // lands or fails, a video that can't play. Read outside the memo, so the host redraws with them.
+  function liveVersion(live) {
+    const out = [];
+    for (const ed of live.editors) { try { out.push(ed.Version()); } catch (e) { } }
+    for (const id of live.images) { try { out.push(Images.State(id).status); } catch (e) { } }
+    for (const src of live.videos) { try { out.push(Images.VideoFailed(src) ? 1 : 0); } catch (e) { } }
+    return out.join(",");
+  }
+  // A card, built again only when something it draws with changed. `flat`: inside a dialog, which is
+  // the card's surface, without the actions row.
+  function card(view, key, block, prog, flat) {
+    const r = rendererFor(block, prog, flat);
+    const pinned = !flat && isPinned(block, prog);
+    const now = liveVersion(r.live);
+    if (r.liveNow !== null && now !== r.liveNow) { r.liveNow = now; r.liveRev++; }
+    const version = [look(), r.uid, prog.hash, block.rev, block.streaming ? 1 : 0, pinned ? 1 : 0, r.gone,
+      prog.sharedNames.length ? sharedApiFor(block).box.rev : 0, r.liveRev].join("|");
+    const node = memo(view, key, version, () => {
+      r.live = { editors: [], images: [], videos: [] };
+      try { const node = build(block, prog, r); return node && !flat && !block.streaming ? withCardActions(block, prog, node, pinned) : node; }
+      catch (e) { warn("render", e); return null; }
+    });
+    // The first build says what to watch: read it now, so its images landing asks for a redraw.
+    if (r.liveNow === null) r.liveNow = liveVersion(r.live);
+    return node;
+  }
 
   // Shown while the fence streams and nothing renders yet: the card's outline with a shimmer.
   function skeleton() {
@@ -519,23 +662,27 @@ module.exports = plugin.defineWindow((ctx) => {
   // Minimal Pond's theme is on: its shader shows a photo through the window (see overPhotoOf in palette.js).
   function overPhoto() { try { const c = Theme && typeof Theme.Current === "function" ? Theme.Current() : null; return String((c && c.id) || "").indexOf("minimal-pond:") === 0; } catch (e) { return false; } }
   function isDark() { try { return Theme ? Theme.IsDark() !== false : true; } catch (e) { return true; } }
-  function build(block) {
+  function useStyleOf(sid, name) {
     const dark = isDark();
-    Palette.useStyle(dark, known(block.savedTheme, dark) ? block.savedTheme : styleFor(block.sessionId, dark), dark && overPhoto());
-    if (!block.stmts || block.stmts.length === 0) return block.streaming ? skeleton() : null;
-    const env = L.evaluateProgram(block.stmts, block, sharedApiFor(block)).env;
-    let root = env.root;
-    if (!(root && root.comp)) {
-      // No root yet: the first card-like value, else the first component.
-      for (const name of Object.keys(env)) { const v = env[name]; if (v && (v.comp === "Surface" || v.comp === "Card")) { root = v; break; } }
-      if (!(root && root.comp)) for (const name of Object.keys(env)) { const v = env[name]; if (v && v.comp && C_TOP.has(v.comp)) { root = v; break; } }
-    }
-    if (!(root && root.comp)) return block.streaming ? skeleton() : null;
+    Palette.useStyle(dark, known(name, dark) ? name : styleFor(sid, dark), dark && overPhoto());
+  }
+  // The component a program draws: `root`, else the first card-like value, else the first component.
+  function rootOf(env) {
+    if (env.root && env.root.comp) return env.root;
+    const all = Object.keys(env).map((name) => env[name]).filter((v) => v && v.comp);
+    return all.find((v) => v.comp === "Surface" || v.comp === "Card") || all.find((v) => C_TOP.has(v.comp)) || null;
+  }
+  function build(block, prog, r) {
+    useStyleOf(block.sessionId, block.savedTheme);
+    const out = L.evaluateProgram(prog.stmts, block, sharedApiFor(block));
+    if ((out.over || prog.tooBig) && !prog.warned) { prog.warned = true; warn("program", "too large, part of it is left out"); }
+    let root = rootOf(out.env);
     // A bare component (not a card) gets a card around it, so every surface looks the same.
-    if (root.comp !== "Surface" && root.comp !== "Card") root = { comp: "Surface", args: [[root]] };
-    const cardNode = rendererFor(block).comp(root, "g");
-    if (!cardNode) return block.streaming ? skeleton() : null;
-    return withCardActions(block, cardNode);
+    if (root && root.comp !== "Surface" && root.comp !== "Card") root = { comp: "Surface", args: [[root]] };
+    const node = root ? r.R.draw(root, "g") : null;
+    if (node) return node;
+    if (out.over || prog.tooBig) return ui.text(t("tooBig"), { size: 12, color: "text-weak", wrap: true });
+    return block.streaming ? skeleton() : null;
   }
 
   // ---------------------------------------------------------- card actions, saved cards, dialogs
@@ -545,8 +692,6 @@ module.exports = plugin.defineWindow((ctx) => {
   // the catalog render, its state and its themes are untouched.
   const MAX_PINNED = 60;
   const pinnedStore = storeValue("saved", { items: [] });
-  let memSavedCards = null;
-  let inDialogKey = null;
   let expandedKey = null;
   let expandedSavedId = null;
   let panelSessionId = null;
@@ -554,6 +699,7 @@ module.exports = plugin.defineWindow((ctx) => {
   let importEd = null;
   const savedBlockCache = new Map();
   const previewBlockCache = new Map();
+  try { if (pinnedStore && pinnedStore.Changed) pinnedStore.Changed.Connect(() => bump()); } catch (e) { }
 
   function programText(code) {
     const c = String(code || "").trim();
@@ -569,32 +715,35 @@ module.exports = plugin.defineWindow((ctx) => {
     return s;
   }
   function clonePlain(v) { try { return JSON.parse(JSON.stringify(v)); } catch (e) { return v; } }
-  function loadSavedCards() {
-    if (!pinnedStore) return clonePlain(memSavedCards || []);
-    let items = [];
+  function cleanSnapshot(s, at) {
+    return {
+      id: String(s.id || ""), title: String(s.title || ""), kind: String(s.kind || "Card"), code: String(s.code || ""),
+      vars: s.vars && typeof s.vars === "object" ? clonePlain(s.vars) : {}, theme: s.theme || null,
+      sessionId: s.sessionId || null, createdAt: s.createdAt || at, sourceBlockId: s.sourceBlockId || null,
+    };
+  }
+  // The saved cards, read again only when the store changes. `keys` answers "is this one pinned?"
+  // for every card on screen. Without a store they last as long as the window.
+  let shelf = { version: null, items: [], keys: new Set() };
+  function setShelf(version, items) { shelf = { version, items, keys: new Set(items.map((s) => dedupeKeyOf(s.sessionId, s.sourceBlockId, fnv(s.code)))) }; }
+  function savedVersion() { try { return pinnedStore ? pinnedStore.Version() : shelf.version; } catch (e) { return shelf.version; } }
+  function savedShelf() {
+    const version = savedVersion();
+    if (!pinnedStore || shelf.version === version) return shelf;
     try {
       const v = pinnedStore.Get();
       const list = v && Array.isArray(v.items) ? v.items : (Array.isArray(v) ? v : []);
-      items = list.filter((s) => s && typeof s.code === "string" && s.code.trim()).map((s) => ({
-        id: String(s.id || ""), title: String(s.title || ""), kind: String(s.kind || "Card"), code: String(s.code || ""),
-        vars: s.vars && typeof s.vars === "object" ? clonePlain(s.vars) : {}, theme: s.theme || null,
-        sessionId: s.sessionId || null, createdAt: s.createdAt || 0, sourceBlockId: s.sourceBlockId || null,
-      }));
-    } catch (e) { }
-    memSavedCards = items;
-    return clonePlain(items);
+      setShelf(version, list.filter((s) => s && typeof s.code === "string" && s.code.trim()).map((s) => cleanSnapshot(s, 0)));
+    } catch (e) { warn("saved cards", e); }
+    return shelf;
   }
   function persistSavedCards(items) {
-    const clean = (items || []).filter((s) => s && String(s.code || "").trim()).map((s) => ({
-      id: String(s.id || ""), title: String(s.title || ""), kind: String(s.kind || "Card"), code: String(s.code || ""),
-      vars: s.vars && typeof s.vars === "object" ? clonePlain(s.vars) : {}, theme: s.theme || null,
-      sessionId: s.sessionId || null, createdAt: s.createdAt || Date.now(), sourceBlockId: s.sourceBlockId || null,
-    })).slice(0, MAX_PINNED);
-    memSavedCards = clean;
-    try { if (pinnedStore && pinnedStore.Set) pinnedStore.Set({ items: clonePlain(clean) }); } catch (e) { warn("saved cards", e); }
-    bump();
+    const clean = items.filter((s) => s && String(s.code || "").trim()).map((s) => cleanSnapshot(s, Date.now())).slice(0, MAX_PINNED);
+    if (!pinnedStore) { setShelf((shelf.version || 0) + 1, clean); bump(); return; }
+    try { pinnedStore.Set({ items: clean }); } catch (e) { warn("saved cards", e); }
   }
-  function dedupeKeyOf(s) { return String(s.sessionId || "") + "|" + String(s.sourceBlockId || "") + "|" + fnv(String(s.code || "")); }
+  function dedupeKeyOf(sid, source, fp) { return String(sid || "") + "|" + String(source || "") + "|" + fp; }
+  function indexOfSaved(items, key) { return items.findIndex((s) => dedupeKeyOf(s.sessionId, s.sourceBlockId, fnv(s.code)) === key); }
   function snapshotVars(block) {
     const vars = publicVars(block.vars, block.secrets);
     for (const k of Object.keys(vars)) if (k[0] === "@") delete vars[k];
@@ -602,72 +751,69 @@ module.exports = plugin.defineWindow((ctx) => {
   }
   // A stand-alone block for a saved snapshot or an import preview: same fields build() and the
   // components read, but never registered in `blocks`, so opening it cannot move a live card.
-  // Read-only previews carry a text-less answered lock, which disables every control without
-  // drawing the "Sent:" row (that row needs answered.text).
-  function transientBlock(code, sessionId, key, vars, lockedReadOnly, themeName) {
-    const b = { key, id: key, sessionId: sessionId || null, code: null, stmts: null, vars: Object.assign({}, vars || {}), initials: {}, editors: {}, localState: {}, answered: lockedReadOnly ? { mode: "once", undo: false } : null, env: null, secrets: {}, sharedNames: {}, sharedDecls: {}, streaming: false, transient: true, savedTheme: themeName || null, sharedBox: { vars: {}, initials: {}, secrets: {}, sid: null } };
-    b.stmts = L.parseProgram(String(code || ""));
-    b.code = String(code || "");
+  // Read-only: every control is disabled and nothing in it can answer, write or reopen it.
+  function transientBlock(code, sessionId, key, vars, readOnly, themeName) {
+    const b = newBlock(key, key, sessionId || null);
+    b.vars = Object.assign({}, vars || {});
+    b.code = code;
+    b.transient = true;
+    b.readOnly = readOnly;
+    b.savedTheme = themeName || null;
+    b.sharedBox = newBox(null);
     return b;
   }
   // Static title/theme (literal Card/Surface args) plus a probe evaluation for the kind and to
-  // tell a renderable program from text that merely looks like one. Never throws.
-  function programInfo(code, sessionId, stmtsOpt) {
-    const text = String(code || "");
-    const stmts = stmtsOpt || L.parseProgram(text);
-    let title = null, themeName = null;
-    for (const s of stmts) L.walkAst(s && s.ast, (n) => {
-      if (!n || n.k !== "call" || !Array.isArray(n.args) || (n.name !== "Card" && n.name !== "Surface")) return;
-      if (title === null && n.args[0] && n.args[0].k === "lit" && n.args[0].v !== null && n.args[0].v !== undefined && String(n.args[0].v) !== "") title = String(n.args[0].v);
-      if (themeName === null) for (const a of n.args) {
-        if (a && a.k === "map" && Array.isArray(a.entries)) for (const e of a.entries)
-          if (e.key === "theme" && e.value && e.value.k === "lit" && e.value.v) themeName = String(e.value.v);
-      }
-    });
-    let kind = "Card", ok = false;
-    try {
-      const probe = transientBlock(text, sessionId, "betterui.probe", {}, false);
-      probe.stmts = stmts;
-      const env = L.evaluateProgram(stmts, probe, sharedApiFor(probe)).env;
-      let root = env.root;
-      if (!(root && root.comp)) for (const name of Object.keys(env)) { const v = env[name]; if (v && (v.comp === "Surface" || v.comp === "Card")) { root = v; break; } }
-      if (!(root && root.comp)) for (const name of Object.keys(env)) { const v = env[name]; if (v && v.comp && C_TOP.has(v.comp)) { root = v; break; } }
-      if (root && root.comp) { ok = true; kind = root.comp; if (title === null && root.args && typeof root.args[0] === "string" && root.args[0]) title = root.args[0]; }
-    } catch (e) { }
-    return { ok, title: title || t("savedUntitled"), kind, theme: themeName ? themeName.trim().toLowerCase().replace(/_/g, "-") : styleFor(sessionId, isDark()), code: text };
+  // tell a renderable program from text that merely looks like one. Worked out once per program.
+  // Never throws.
+  function programInfo(prog, sessionId) {
+    if (!prog.info) {
+      let title = null, themeName = null;
+      for (const s of prog.stmts) L.walkAst(s.ast, (n) => {
+        if (n.k !== "call" || (n.name !== "Card" && n.name !== "Surface")) return;
+        if (title === null && n.args[0] && n.args[0].k === "lit" && n.args[0].v !== null && n.args[0].v !== undefined && String(n.args[0].v) !== "") title = String(n.args[0].v);
+        if (themeName === null) for (const a of n.args) {
+          if (a && a.k === "map") for (const e of a.entries)
+            if (e.key === "theme" && e.value && e.value.k === "lit" && e.value.v) themeName = String(e.value.v);
+        }
+      });
+      let kind = "Card", ok = false;
+      try {
+        const probe = transientBlock(prog.code, sessionId, "betterui.probe", {}, false);
+        const root = rootOf(L.evaluateProgram(prog.stmts, probe, sharedApiFor(probe)).env);
+        if (root) { ok = true; kind = root.comp; if (title === null && typeof root.args[0] === "string" && root.args[0]) title = root.args[0]; }
+      } catch (e) { }
+      prog.info = { ok, title, kind, theme: themeName ? themeName.trim().toLowerCase().replace(/_/g, "-") : null };
+    }
+    const i = prog.info;
+    return { ok: i.ok, title: i.title || t("savedUntitled"), kind: i.kind, theme: i.theme || styleFor(sessionId, isDark()) };
   }
-  function snapshotForBlock(block) {
-    const info = programInfo(block.code, block.sessionId, block.stmts);
+  function snapshotFor(block, prog) {
+    const info = programInfo(prog, block.sessionId);
     return {
-      id: "sv-" + fnv(block.key + block.code) + "-" + Date.now().toString(36),
-      title: info.title, kind: info.kind, code: block.code, vars: snapshotVars(block),
+      id: "sv-" + fnv(block.key + prog.code) + "-" + Date.now().toString(36),
+      title: info.title, kind: info.kind, code: prog.code, vars: snapshotVars(block),
       theme: info.theme, sessionId: block.sessionId || null, createdAt: Date.now(), sourceBlockId: block.key,
     };
   }
-  function isPinned(block) {
-    const k = dedupeKeyOf({ sessionId: block.sessionId, sourceBlockId: block.key, code: block.code });
-    return loadSavedCards().some((s) => dedupeKeyOf(s) === k);
-  }
+  function isPinned(block, prog) { return savedShelf().keys.has(dedupeKeyOf(block.sessionId, block.key, prog.fp)); }
   function addSavedSnapshot(snap) {
-    const items = loadSavedCards();
-    const k = dedupeKeyOf(snap);
-    const at = items.findIndex((s) => dedupeKeyOf(s) === k);
+    const items = savedShelf().items.slice();
+    const at = indexOfSaved(items, dedupeKeyOf(snap.sessionId, snap.sourceBlockId, fnv(snap.code)));
     if (at >= 0) { snap.id = items[at].id || snap.id; snap.createdAt = items[at].createdAt || snap.createdAt; items[at] = snap; }
     else items.unshift(snap);
-    persistSavedCards(items.slice(0, MAX_PINNED));
-    return snap;
+    persistSavedCards(items);
   }
-  function togglePin(block) {
-    const k = dedupeKeyOf({ sessionId: block.sessionId, sourceBlockId: block.key, code: block.code });
-    const items = loadSavedCards();
-    const at = items.findIndex((s) => dedupeKeyOf(s) === k);
+  function togglePin(block, prog) {
+    const items = savedShelf().items.slice();
+    const at = indexOfSaved(items, dedupeKeyOf(block.sessionId, block.key, prog.fp));
     try {
       if (at >= 0) { items.splice(at, 1); persistSavedCards(items); if (Toast) Toast.Success(t("unpinned")); }
-      else { addSavedSnapshot(snapshotForBlock(block)); if (Toast) Toast.Success(t("pinned")); }
+      else { addSavedSnapshot(snapshotFor(block, prog)); if (Toast) Toast.Success(t("pinned")); }
     } catch (e) { warn("pin", e); }
   }
+  function savedById(id) { return savedShelf().items.find((s) => s.id === id) || null; }
   function removeSavedCard(id) {
-    persistSavedCards(loadSavedCards().filter((s) => s.id !== id));
+    persistSavedCards(savedShelf().items.filter((s) => s.id !== id));
     try { if (Toast) Toast.Success(t("deleted")); } catch (e) { }
   }
   function savedBlockFor(snap) {
@@ -702,15 +848,11 @@ module.exports = plugin.defineWindow((ctx) => {
     try { if (Toast) Toast.Error(t("unavailable")); } catch (e) { }
     return false;
   }
-  function expandBlock(block) { expandedKey = block.key; expandedSavedId = null; openDialog("expand", { key: block.key }); }
-  function openSavedCard(snap) { expandedSavedId = snap.id; expandedKey = null; openDialog("expand", { savedId: snap.id }); }
+  function expandBlock(block, prog) { expandedKey = block.key; expandedSavedId = null; openDialog("expand", { key: block.key, code: prog.code }); }
+  function openSavedCard(id) { expandedSavedId = id; expandedKey = null; openDialog("expand", { savedId: id }); }
   function openImportDialog(sessionId) { if (sessionId) panelSessionId = sessionId; openDialog("import", { sessionId: panelSessionId || null }); }
-  function withCardActions(block, node) {
-    if (!node || block.streaming || !block.code) return node;
-    if (inDialogKey === block.key) return node;
-    if (blocks.get(block.key) !== block) return node;
-    const pinned = isPinned(block);
-    const closed = !!(block.retired && !block.answered);
+  function withCardActions(block, prog, node, pinned) {
+    const closed = isRetired(block, prog) && !block.answered;
     const k = block.id;
     const left = closed
       ? ui.row({ key: "betterui.act.closed." + k, gap: 5, align: "center", help: t("cardClosedTip") }, [
@@ -719,38 +861,42 @@ module.exports = plugin.defineWindow((ctx) => {
         ])
       : null;
     const right = ui.row({ key: "betterui.act.r." + k, gap: 6, align: "center" }, [
-      ui.iconButton({ key: "betterui.act.expand." + k, icon: "expand", label: t("expand"), help: t("expand"), variant: "ghost-muted", size: "small", onPress: () => expandBlock(block) }),
-      ui.iconButton({ key: "betterui.act.pin." + k, icon: pinned ? "check" : "archive", label: t(pinned ? "unpin" : "pin"), help: t(pinned ? "unpin" : "pin"), variant: "ghost-muted", size: "small", pressed: pinned, onPress: () => togglePin(block) }),
-      ui.iconButton({ key: "betterui.act.copy." + k, icon: "copy", label: t("copyProgram"), help: t("copyProgram"), variant: "ghost-muted", size: "small", onPress: () => { copyProgram(block.code); } }),
+      ui.iconButton({ key: "betterui.act.expand." + k, icon: "expand", label: t("expand"), help: t("expand"), variant: "ghost-muted", size: "small", onPress: () => expandBlock(block, prog) }),
+      ui.iconButton({ key: "betterui.act.pin." + k, icon: pinned ? "check" : "archive", label: t(pinned ? "unpin" : "pin"), help: t(pinned ? "unpin" : "pin"), variant: "ghost-muted", size: "small", pressed: pinned, onPress: () => togglePin(block, prog) }),
+      ui.iconButton({ key: "betterui.act.copy." + k, icon: "copy", label: t("copyProgram"), help: t("copyProgram"), variant: "ghost-muted", size: "small", onPress: () => { copyProgram(prog.code); } }),
     ]);
     const row = ui.row({ key: "betterui.act." + k, gap: 6, align: "center", w: "full", justify: left ? "between" : "end" }, [left, right].filter(Boolean));
     return ui.col({ key: "betterui.wrap." + k, gap: 8, w: "full" }, [node, row]);
   }
+  // Reading its text in a render is enough for the host to redraw that surface as it changes. The
+  // host keeps a plugin's n-th editor, text included, when the plugin loads again.
+  function blankEditor() {
+    const ed = ctx.CreateEditor("");
+    try { if (ed.Text() !== "") ed.SetText(""); } catch (e) { }
+    return ed;
+  }
   function savedSearchEditor() {
-    if (!savedSearchEd) { savedSearchEd = ctx.CreateEditor(""); try { savedSearchEd.Changed.Connect(() => bump()); } catch (e) { } }
+    if (!savedSearchEd) { savedSearchEd = blankEditor(); }
     return savedSearchEd;
   }
   function importEditor() {
-    if (!importEd) { importEd = ctx.CreateEditor(""); try { importEd.Changed.Connect(() => bump()); } catch (e) { } }
+    if (!importEd) { importEd = blankEditor(); }
     return importEd;
   }
   // The expand dialog: the very same block (same render and state) for a live card, or the
-  // locked snapshot block for a saved one. inDialogKey hides the actions row inside it.
+  // read-only snapshot block for a saved one. Drawn flat: without its own surface or actions row.
   function renderExpandedDialog(view, props) {
     props = props || {};
     try { changed.Version(); } catch (e) { }
-    let block = null, snap = null;
+    let block = null, snap = null, prog = null;
     const data = dialogData(props);
     const savedId = data.savedId || expandedSavedId;
-    if (savedId) { snap = loadSavedCards().find((s) => s.id === savedId) || null; if (snap) block = savedBlockFor(snap); }
-    if (!block) { const k = data.key || expandedKey; if (k && blocks.get(k)) block = blocks.get(k); }
+    if (savedId) { snap = savedById(savedId); if (snap) block = savedBlockFor(snap); }
+    if (!block) block = blocks.get(data.key || expandedKey) || null;
     if (!block) return ui.col({ key: "betterui.expand.empty", gap: 8, w: "full", pad: 18 }, [ui.text(t("noResults"), { size: 13, color: "text-weak" })]);
-    const prev = inDialogKey;
-    inDialogKey = block.key;
-    let node = null;
-    try { node = safeBuild(block); } finally { inDialogKey = prev; }
-    let title = t("expand");
-    try { title = snap ? snap.title : (block.code ? programInfo(block.code, block.sessionId, block.stmts).title : title); } catch (e) { }
+    prog = programFor(!snap && data.code ? String(data.code) : block.code);
+    const node = card(view, "betterui.expand.card", block, prog, true);
+    const title = snap ? snap.title : programInfo(prog, block.sessionId).title;
     // The dialog is the card's surface here (h.flat leaves out the card's own), so it pads the
     // content like a card does (18pt).
     // The body scrolls on its own (maxH) and always keeps 18pt below the last element, so a tall
@@ -759,7 +905,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const head = { key: "betterui.expand.head", gap: 8, align: "center", w: "full" };
     // A long card scrolls inside the dialog and the host's bar only shows on hover, so say so. The
     // height of a card is unknown here: guess from how much heavy content its program holds.
-    const code = block.code || (snap && snap.code) || "";
+    const code = prog.code;
     const heavy = (code.match(/\b(?:[A-Za-z]*Chart|Heatmap|DataTable|Table|Gallery|Carousel|Video|Kanban|Timeline|Steps|Wizard|Form|Weather|ProductCard)\(/g) || []).length;
     const tall = heavy >= 3 || code.split("\n").length >= 14;
     return ui.col(wrap, [
@@ -775,20 +921,26 @@ module.exports = plugin.defineWindow((ctx) => {
   // and deletable, plus the way in to importing a program.
   function renderSavedPanel(view, props) {
     props = props || {};
-    try { changed.Version(); if (pinnedStore && pinnedStore.Version) pinnedStore.Version(); } catch (e) { }
+    try { changed.Version(); } catch (e) { }
     if (props.sessionId) panelSessionId = props.sessionId;
     const ed = savedSearchEditor();
     let q = "";
     try { q = String(ed.Text() || "").trim().toLowerCase(); } catch (e) { }
-    const items = loadSavedCards().filter((s) => !q || (s.title + " " + s.kind + " " + s.code).toLowerCase().indexOf(q) >= 0);
-    const kids = [
+    const list = memo(view, "betterui.saved.list", [look(), savedVersion(), q].join("|"), () => savedList(q));
+    return ui.col({ key: "betterui.saved", gap: 12, w: "full", pad: 12 }, [
       ui.text(t("savedTitle"), { key: "betterui.saved.title", size: 16, weight: "semibold", color: "text-strong" }),
       ui.text(t("savedDesc"), { key: "betterui.saved.desc", size: 12, color: "text-weak", wrap: true }),
       ui.field({ key: "betterui.saved.search", editor: ed, placeholder: t("search"), icon: "magnifying-glass", w: "full" }),
       ui.row({ key: "betterui.saved.tools", gap: 8, align: "center", w: "full", justify: "end" }, [
         ui.button({ key: "betterui.saved.import", text: t("importTitle"), variant: "ghost-muted", size: "small", onPress: () => openImportDialog(panelSessionId) }),
       ]),
-    ];
+      list,
+    ]);
+  }
+  function savedList(q) {
+    useStyleOf(null);
+    const items = savedShelf().items.filter((s) => !q || (s.title + " " + s.kind + " " + s.code).toLowerCase().indexOf(q) >= 0);
+    const kids = [];
     if (!items.length) kids.push(ui.text(t("savedEmpty"), { key: "betterui.saved.empty", size: 12, color: "text-weak", wrap: true }));
     for (const s of items) {
       let meta = s.kind;
@@ -799,13 +951,13 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.text(s.title || t("savedUntitled"), { key: "betterui.saved.t." + s.id, size: 13, weight: "medium", color: "text-strong", truncate: true, noWrap: true }),
             ui.text(meta, { key: "betterui.saved.m." + s.id, size: 11, color: "text-weak", noWrap: true }),
           ]),
-          ui.button({ key: "betterui.saved.open." + s.id, text: t("open"), variant: "ghost-muted", size: "small", onPress: () => openSavedCard(s) }),
+          ui.button({ key: "betterui.saved.open." + s.id, text: t("open"), variant: "ghost-muted", size: "small", onPress: () => openSavedCard(s.id) }),
           ui.iconButton({ key: "betterui.saved.copy." + s.id, icon: "copy", label: t("copyProgram"), help: t("copyProgram"), variant: "ghost-muted", size: "small", onPress: () => { copyProgram(s.code); } }),
           ui.iconButton({ key: "betterui.saved.del." + s.id, icon: "trash", label: t("delete"), help: t("delete"), variant: "ghost-muted", size: "small", onPress: () => removeSavedCard(s.id) }),
         ]),
       ]));
     }
-    return ui.col({ key: "betterui.saved", gap: 12, w: "full", pad: 12 }, kids);
+    return ui.col({ key: "betterui.saved.list", gap: 12, w: "full" }, kids);
   }
   // Import: paste a program (comment, ui fence or raw code), preview it locked, save it.
   function renderImportDialog(view, props) {
@@ -817,7 +969,8 @@ module.exports = plugin.defineWindow((ctx) => {
     let raw = "";
     try { raw = String(ed.Text() || ""); } catch (e) { }
     const code = unwrapProgram(raw);
-    const info = code ? programInfo(code, panelSessionId || null) : null;
+    const prog = code ? programFor(code) : null;
+    const info = prog ? programInfo(prog, panelSessionId || null) : null;
     const valid = !!(info && info.ok);
     const kids = [
       ui.text(t("importTitle"), { key: "betterui.import.title", size: 16, weight: "semibold", color: "text-strong" }),
@@ -826,11 +979,7 @@ module.exports = plugin.defineWindow((ctx) => {
     ];
     if (code && !valid) kids.push(ui.text(t("importInvalid"), { key: "betterui.import.err", size: 12, color: "text-weak", wrap: true }));
     if (valid) {
-      const pb = previewBlockFor(code, panelSessionId || null);
-      const prev = inDialogKey;
-      inDialogKey = pb.key;
-      let node = null;
-      try { node = safeBuild(pb); } finally { inDialogKey = prev; }
+      const node = card(view, "betterui.import.card", previewBlockFor(code, panelSessionId || null), prog, true);
       kids.push(ui.text(t("preview"), { key: "betterui.import.preview.t", size: 13, weight: "semibold", color: "text-strong" }));
       if (node) kids.push(node);
     }
@@ -873,19 +1022,13 @@ module.exports = plugin.defineWindow((ctx) => {
       props = props || {};
       if (!isProgram(props)) return outline(props);
       try { changed.Version(); } catch (e) { }
-      const block = blockFor(props);
-      claimed.add(block.key);
-      const version = renderVersion + ":" + themeVersion + ":" + styleVersion() + ":" + (block.streaming ? 1 : 0) + ":" + block.id + ":" + fnv(block.code || "");
-      try {
-        if (view && typeof view.Memo === "function") return view.Memo("betterui", version, () => safeBuild(block));
-      } catch (e) { warn("memo", e); }
-      return safeBuild(block);
+      const code = String(props.code || ""), streaming = !!props.streaming;
+      const prog = streaming ? readProgram(code) : programFor(code);
+      const block = blockFor(props.sessionId || null, prog, streaming);
+      if (!streaming) claimed.add(block.key);
+      return card(view, "betterui", block, prog, false);
     },
   });
-
-  function safeBuild(block) {
-    try { return build(block); } catch (e) { warn("render", e); return null; }
-  }
 
   // ---------------------------------------------------------------- beside Rune UI
   // With the built-in Rune UI on, it owns every ```ui fence (the host hands a language to one
@@ -896,67 +1039,76 @@ module.exports = plugin.defineWindow((ctx) => {
   // which the chat doesn't show, and the card draws under the reply in its message footer.
   const COMMENT = /<!--\s*betterui\b([\s\S]*?)-->/gi;
   const FENCE = /^[ \t]*```+[ \t]*ui[ \t]*\n([\s\S]*?)\n[ \t]*```+[ \t]*$/gim;
-  let listTick = 0;
-  const missing = new Map();
-  const waiting = new Map();
-  let tickQueued = false;
-  function tick() {
-    if (tickQueued) return;
-    tickQueued = true;
-    const go = () => { tickQueued = false; listTick++; bump(); };
-    try { if (typeof task !== "undefined" && task.delay) task.delay(0.8, go); else go(); } catch (e) { go(); }
+  const NONE = [];
+
+  // What each session's replies hold, newest message first: only the programs, not the text. It
+  // starts with the newest page and takes older ones as a footer further up asks for them. A
+  // finished turn keeps its answer (`turns`), so its footer reads nothing again.
+  const PAGE = 40, OLDER = 100, MAX_LOGS = 40;
+  const logs = new Map();
+  function logFor(sid) {
+    let log = logs.get(sid);
+    if (log) logs.delete(sid); else log = { list: [], next: null, seen: null, tries: 0, turns: new Map() };
+    logs.set(sid, log);
+    if (logs.size > MAX_LOGS) logs.delete(logs.keys().next().value);
+    return log;
   }
-  let redrawQueued = false;
-  function redrawSoon() {
-    if (redrawQueued) return;
-    redrawQueued = true;
-    const go = () => { redrawQueued = false; bump(); };
-    try { if (typeof task !== "undefined" && task.delay) task.delay(0.5, go); else go(); } catch (e) { go(); }
+
+  // A read that failed (the local server not up yet on a cold start) stays failed until it is asked
+  // for under another version. Renders only note it. It is asked again, later each time, after the
+  // plugin starts, the server connects or a turn ends.
+  const failed = new Set();
+  const RETRY = [1, 2, 4, 8, 16, 30, 30, 30];
+  let watch = 0;
+  function retryFailed() {
+    if (!failed.size) return false;
+    for (const sid of failed) logFor(sid).tries++;
+    failed.clear();
+    bump();
+    return true;
   }
-  // A read that failed (the local server not up yet on a cold start) stays failed until its version changes, and a
-  // restored chat may see no event that changes it: read again, later each time.
-  const failures = new Map();
-  let retryQueued = false;
-  function retry(sid) {
-    if (retryQueued) return;
-    const n = failures.get(sid) || 0;
-    if (n >= 8) return;
-    failures.set(sid, n + 1);
-    retryQueued = true;
-    const go = () => { retryQueued = false; listTick++; bump(); };
-    try { if (typeof task !== "undefined" && task.delay) task.delay(Math.min(30, Math.pow(2, n)), go); else go(); } catch (e) { go(); }
+  function watchReads() {
+    const mine = ++watch;
+    const step = (n) => {
+      if (n < RETRY.length) later(RETRY[n], () => { if (mine === watch && (retryFailed() || n < 3)) step(n + 1); });
+    };
+    step(0);
   }
-  // The server coming up also reads again, with a fresh allowance.
+  watchReads();
+  try { if (Server && Server.Connected) Server.Connected.Connect((up) => { if (up === false) return; retryFailed(); watchReads(); }); } catch (e) { warn("connected", e); }
   try {
-    if (Server && Server.Connected && typeof Server.Connected.Connect === "function") Server.Connected.Connect(() => { failures.clear(); tick(); });
-  } catch (e) { warn("connected", e); }
-  try {
-    if (Server && Server.OnEvent) {
-      for (const ev of ["message.", "session.idle", "session.execution."]) {
-        const s = Server.OnEvent(ev);
-        if (s && s.Connect) s.Connect(tick);
-      }
-    }
+    if (Server && Server.OnEvent) Server.OnEvent("session.execution.").Connect((ev) => { if (!ev || ev.type !== "session.execution.started") watchReads(); });
   } catch (e) { warn("events", e); }
+
   // A prompt typed in the composer (not a card reply, which posts directly) retires the
   // session's old cards that nobody answered: they stay visible (charts, tables, forecasts are
-  // still worth reading) but lock, so a late click can no longer send an answer.
+  // still worth reading) but lock, so a late click can no longer send an answer. A card that can
+  // answer stays closed after a restart too.
   try {
-    if (Composer && Composer.Submitted && typeof Composer.Submitted.Connect === "function") {
+    if (Composer && Composer.Submitted) {
       Composer.Submitted.Connect((ev) => {
-        try {
-          const sid = ev && ev.sessionId ? String(ev.sessionId) : "";
-          if (!sid) return;
-          let hit = false;
-          for (const b of blocks.values()) {
-            if (!b || b.transient || b.streaming || b.retired) continue;
-            if (String(b.sessionId || "") !== sid) continue;
-            if (b.answered) continue;
-            b.retired = true;
-            hit = true;
-          }
-          if (hit) bump();
-        } catch (e) { warn("submitted", e); }
+        const sid = ev && ev.sessionId ? String(ev.sessionId) : "";
+        if (!sid) return;
+        const done = new Set();
+        const retire = (b, prog) => {
+          if (!prog || done.has(b.uid + "|" + prog.hash)) return;
+          done.add(b.uid + "|" + prog.hash);
+          b.retired[prog.hash] = true;
+          touch(b);
+          if (prog.answers) queueSave(b);
+        };
+        const open = (b) => String(b.sessionId || "") === sid && !b.streaming && !b.answered;
+        for (const r of renderers.values()) {
+          const b = r.h.block;
+          if (blocks.get(b.key) !== b || !open(b) || b.retired[r.prog.hash]) continue;
+          retire(b, r.prog);
+        }
+        // A block whose renderer was evicted keeps its current program's card locked too.
+        for (const b of blocks.values()) {
+          if (!open(b) || !b.code) continue;
+          const prog = programFor(b.code);
+          if (!b.retired[prog.hash]) retire(b, prog);
+        }
       });
     }
   } catch (e) { warn("composer", e); }
@@ -972,56 +1124,98 @@ module.exports = plugin.defineWindow((ctx) => {
     if (out.length) return out.join("\n");
     return typeof m.content === "string" ? m.content : "";
   }
-  const idOf = (m) => (m && (m.id || (m.info && m.info.id))) || "";
-  const roleOf = (m) => String((m && (m.role || m.type || (m.info && m.info.role))) || "");
 
-  // The programs in the hidden comments of one reply: every message of the turn the footer is on.
-  function programsOf(sid, mid) {
-    if (!Server || !sid || !mid) return [];
-    let res;
-    try { res = Server.Resource("/api/session/" + Server.EncodeUri(sid) + "/message?limit=100&order=desc", "betterui:" + listTick); } catch (e) { warn("messages", e); return []; }
-    if (!res || res.status === "error") { retry(sid); return []; }
-    if (!res.json) {
-      // Still loading: the footer isn't drawn again when it lands, so ask for a redraw.
-      const n = waiting.get(sid) || 0;
-      if (n < 20) { waiting.set(sid, n + 1); redrawSoon(); }
-      return [];
+  // The messages an answer lists, as { id, kind, text } with the message's JSON: split by the host
+  // off the UI thread, or from the decoded answer.
+  function rowsOf(res) {
+    if (res.items) return res.items;
+    const json = res.json;
+    if (!json) return null;
+    const list = json.data && typeof json.data === "object" ? json.data : json;
+    return Object.values(list).filter((m) => m && typeof m === "object").map((m) => {
+      const info = m.info || {};
+      return { id: m.id || info.id || "", kind: String(m.role || m.type || info.role || ""), text: JSON.stringify(m) };
+    });
+  }
+  // A program in a ```ui fence that Rune UI owns (it shows it as code) gets its card here too.
+  function programsIn(text) {
+    const out = [];
+    let m;
+    COMMENT.lastIndex = 0;
+    while ((m = COMMENT.exec(text))) { const code = m[1].replace(/^\s*\n/, "").trim(); if (code) out.push({ code, fence: false }); }
+    FENCE.lastIndex = 0;
+    while ((m = FENCE.exec(text))) { const code = m[1].replace(/\s+$/, ""); if (code && ASSIGN.test(code)) out.push({ code, fence: true }); }
+    return out;
+  }
+  // Most messages have no card: only one that may is decoded.
+  function entryOf(row) {
+    // The host starts a turn at a user message or a shell command; a plugin's Chat.send can land as
+    // a system notice.
+    const starts = row.kind === "user" || row.kind === "system" || row.kind === "shell";
+    let programs = NONE;
+    if (!starts && /betterui|```+[ \t]*ui/i.test(row.text)) { try { programs = programsIn(textOf(JSON.parse(row.text))); } catch (e) { warn("message", e); } }
+    return { id: row.id, starts, programs };
+  }
+  // The newest page over what is known: the older messages stay when the two overlap.
+  function takeNewest(log, res) {
+    const rows = rowsOf(res);
+    if (!rows || (res.generation !== undefined && log.seen === res.generation)) return;
+    log.seen = res.generation;
+    const page = rows.map(entryOf);
+    const next = nextOf(res, rows, PAGE);
+    const last = page.length ? log.list.findIndex((e) => e.id === page[page.length - 1].id) : -1;
+    if (next && last >= 0) { log.list = page.concat(log.list.slice(last + 1)); return; }
+    log.list = page;
+    log.next = next;
+  }
+  function takeOlder(log, res) {
+    const rows = rowsOf(res) || NONE;
+    const known = new Set(log.list.map((e) => e.id));
+    const more = rows.filter((row) => !known.has(row.id));
+    log.list = log.list.concat(more.map(entryOf));
+    log.next = more.length ? nextOf(res, rows, OLDER) : null;
+  }
+  function nextOf(res, rows, size) {
+    const cursor = res.json && res.json.cursor;
+    return rows.length >= size && cursor && cursor.next ? String(cursor.next) : null;
+  }
+
+  // The programs of one reply: every message of the turn the footer is on.
+  function programsOf(sid, props) {
+    const mid = props.messageId;
+    if (!Server || !sid || !mid) return NONE;
+    const log = logFor(sid);
+    const turn = mid + ":" + (props.steps || 0);
+    if (log.turns.has(turn)) return log.turns.get(turn);
+    let session = null;
+    try { session = Sessions ? Sessions.Get(sid) : null; } catch (e) { }
+    const read = (query, version) => {
+      let res = null;
+      try { res = Server.Resource("/api/session/" + Server.EncodeUri(sid) + "/message?" + query, version + ":" + log.tries, true); } catch (e) { warn("messages", e); }
+      if (res && res.status === "error") failed.add(sid);
+      return res;
+    };
+    const newest = read("limit=" + PAGE + "&order=desc", session ? session.messagesVersion : 0);
+    if (!newest) return NONE;
+    takeNewest(log, newest); // after a failure too: the host keeps the last answer
+    const find = () => log.list.findIndex((e) => e.id === mid);
+    let at = find();
+    while (at < 0 && log.next) {
+      const older = read("limit=" + OLDER + "&cursor=" + Server.EncodeUri(log.next), "older");
+      if (!older || older.status !== "ready") return NONE;
+      takeOlder(log, older);
+      at = find();
     }
-    waiting.delete(sid);
-    failures.delete(sid);
-    let list = res.json.data && typeof res.json.data === "object" ? res.json.data : res.json;
-    list = Array.isArray(list) ? list : Object.values(list || {});
-    const at = list.findIndex((m) => idOf(m) === mid);
-    if (at < 0) {
-      // The list predates this reply: read it again, a few times at most per message.
-      const n = missing.get(mid) || 0;
-      if (n < 6) { missing.set(mid, n + 1); tick(); }
-      return [];
-    }
-    missing.delete(mid);
     // Rune draws one footer per turn, on its first assistant message; the program can be in any of
     // the turn's messages. The list is newest first: older ones up to the user's message, then newer.
-    // A user or system message starts a turn (a plugin's Chat.send can land as a system notice).
-    const starts = (m) => { const r = roleOf(m); return r === "user" || r === "system"; };
-    if (starts(list[at])) return [];
-    let from = at, to = at;
-    while (from + 1 < list.length && !starts(list[from + 1])) from++;
-    if (from !== at) return [];  // not the turn's first message: that one's footer has the cards
-    while (to - 1 >= 0 && !starts(list[to - 1])) to--;
-    const texts = [];
-    for (let i = from; i >= to; i--) texts.push(textOf(list[i]));
+    if (at < 0 || log.list[at].starts) return NONE;
+    if (at + 1 < log.list.length && !log.list[at + 1].starts) return NONE;  // not the turn's first message: that one's footer has the cards
+    let to = at;
+    while (to > 0 && !log.list[to - 1].starts) to--;
     const out = [];
-    for (const text of texts) {
-      COMMENT.lastIndex = 0;
-      let m;
-      while ((m = COMMENT.exec(text))) { const code = m[1].replace(/^\s*\n/, "").trim(); if (code) out.push(code); }
-      // A program in a ```ui fence that Rune UI owns (it shows it as code): its card goes here too.
-      FENCE.lastIndex = 0;
-      while ((m = FENCE.exec(text))) {
-        const code = m[1].replace(/\s+$/, "");
-        if (code && ASSIGN.test(code) && !claimed.has(keyFor(sid, code))) out.push(code);
-      }
-    }
+    for (let i = at; i >= to; i--) for (const p of log.list[i].programs) out.push(p);
+    // Kept once nothing can add to it: an answer read before the turn ended may lack its last text.
+    if (props.completed && newest.status === "ready" && (to > 0 || !(session && session.busy))) log.turns.set(turn, out);
     return out;
   }
 
@@ -1032,13 +1226,17 @@ module.exports = plugin.defineWindow((ctx) => {
     render(view, props) {
       props = props || {};
       try { changed.Version(); } catch (e) { }
-      const codes = programsOf(props.sessionId, props.messageId);
-      if (!codes.length) return null;
-      const cards = [];
-      for (const code of codes) {
-        const block = blockFor({ code, sessionId: props.sessionId, streaming: false });
-        const node = safeBuild(block);
-        if (node) cards.push(ui.frame({ key: "betterui.f." + block.id, w: "full" }, [node]));
+      const sid = props.sessionId || null;
+      const cards = [], seen = {};
+      for (const p of programsOf(sid, props)) {
+        const prog = programFor(p.code);
+        if (p.fence && claimed.has(keyFor(sid, prog))) continue;
+        const block = blockFor(sid, prog, false);
+        // The same program twice in a reply is the same card, drawn twice.
+        const n = seen[block.id] = (seen[block.id] || 0) + 1;
+        const key = "betterui.f." + props.messageId + "." + block.id + (n > 1 ? "#" + n : "");
+        const node = card(view, key, block, prog, false);
+        if (node) cards.push(ui.frame({ key, w: "full" }, [node]));
       }
       if (!cards.length) return null;
       return ui.frame({ key: "betterui.footer." + props.messageId, w: "full", gap: 12, pad: 0 }, cards);
@@ -1049,12 +1247,10 @@ module.exports = plugin.defineWindow((ctx) => {
     id: "betterui-reset", languages: LANGS, icon: "reset", title: t("reset"), order: 10,
     run(props) {
       if (!isProgram(props || {})) return;
-      const b = blockFor(props);
-      try { if (b.stmts) L.evaluateProgram(b.stmts, b, sharedApiFor(b)); } catch (e) { }
-      b.vars = Object.assign({}, b.initials); b.localState = {}; b.answered = null; b.retired = false;
-      resetDeclaredShared(b);
-      for (const k of Object.keys(b.editors)) { try { b.editors[k].SetText(""); } catch (e) { } }
-      bump(); queueSave(b);
+      const prog = programFor(String(props.code || ""));
+      const b = blockFor(props.sessionId || null, prog, false);
+      try { L.evaluateProgram(prog.stmts, b, sharedApiFor(b)); } catch (e) { }
+      resetCard(b, prog);
     },
   });
 
@@ -1136,7 +1332,6 @@ module.exports = plugin.defineWindow((ctx) => {
     ]);
   }
   function renderStylePage() {
-    styleVersion();
     const dark = isDark();
     return ui.col({ key: "betterui.page", w: "full", gap: 24 }, [
       ui.settingsList({}, [
@@ -1164,7 +1359,7 @@ module.exports = plugin.defineWindow((ctx) => {
             { id: "betterui-style-dark", title: t("styleDarkTitle"), keywords: "betterui style theme colors dark estilo tema" },
             { id: "betterui-style-light", title: t("styleLightTitle"), keywords: "betterui style theme colors light estilo tema" },
           ],
-          render: () => renderStylePage(),
+          render: (view) => memo(view, "betterui.page", look(), renderStylePage),
         });
       } else if (typeof ctx.AddSetting === "function") {
         ctx.AddSetting({ id: "betterui-style-dark", title: t("styleDarkTitle"), description: t("styleDarkDesc"), render: () => (styleDark ? styleSelect(true) : null) });

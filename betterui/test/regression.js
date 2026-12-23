@@ -1,0 +1,245 @@
+// Regression tests for BetterUI 0.8: one per bug or security fix, against the real init.js (fake host).
+// Run: node test/regression.js
+const { loadPlugin, newView, tick } = require("./host");
+const L = require("../lang");
+let pass = 0, fail = 0;
+const ok = (cond, name, extra) => { if (cond) pass++; else { fail++; console.log("FAIL " + name + (extra ? "  → " + extra : "")); } };
+const test = async (name, fn) => { try { await fn(); } catch (e) { ok(false, name, "threw: " + e.message); } };
+
+function* walk(n) { if (!n || typeof n !== "object") return; if (Array.isArray(n)) { for (const x of n) yield* walk(x); return; } if (n.__node) { yield n; for (const a of n.args) yield* walk(a); } }
+const propsOf = (n) => Object.assign({}, ...n.args.filter((a) => a && typeof a === "object" && !Array.isArray(a) && !a.__node));
+const textOf = (n) => { const out = []; for (const x of walk(n)) { const p = propsOf(x); for (const a of x.args) if (typeof a === "string") out.push(a); for (const k of ["label", "text", "title"]) if (typeof p[k] === "string") out.push(p[k]); } return out.join(" "); };
+const has = (tree, s) => textOf(tree).includes(s);
+const fieldsOf = (tree) => [...walk(tree)].filter((n) => n.__node === "field").map((n) => propsOf(n).editor);
+function button(tree, label) {
+  const hits = [...walk(tree)].map((n) => ({ p: propsOf(n), text: textOf(n) })).filter((x) => typeof x.p.onPress === "function" && x.text.includes(label));
+  const exact = hits.filter((x) => x.text.split(" ").includes(label) && x.p.text === label);
+  return (exact.length ? exact : hits).pop() || null;
+}
+async function press(tree, label) { const b = button(tree, label); if (!b) return false; b.p.onPress({}); await tick(); await tick(); return true; }
+const block = (s, code, sid, view) => s.reg.blocks[0].render(view || null, { code, language: "gptui", sessionId: sid || "s1", streaming: false });
+const stream = (s, code, sid) => s.reg.blocks[0].render(null, { code, language: "gptui", sessionId: sid || "s1", streaming: true });
+const footer = (s, id, view, more) => s.reg.slots[0].render(view || null, Object.assign({ sessionId: "s1", messageId: id, steps: 1, completed: true }, more));
+const LOGIN = 'root = Card("Login", [i, a])\n$pw = ""\ni = Input("Pass", $pw, "", {type: "password"})\na = Button("Go", reply("login " + $pw))';
+// A server list, newest first, as the host splits it.
+const reply = (id, code) => ({ id, type: "assistant", content: [{ type: "text", text: code ? "Hi\n<!--betterui\n" + code + "\n-->" : "Just text" }] });
+const user = (id) => ({ id, type: "user", text: "hello" });
+const items = (list) => list.map((m) => ({ id: m.id, kind: m.type, text: JSON.stringify(m) }));
+
+(async () => {
+  await test("B1", async () => {
+    const s = loadPlugin();
+    fieldsOf(block(s, LOGIN))[0].SetText("hunter2");
+    await press(block(s, LOGIN), "Go");
+    ok(s.prompts[0] === "login hunter2", "B1: the answer is sent whole", JSON.stringify(s.prompts));
+    ok(!JSON.stringify([s.store, s.named]).includes("hunter2"), "B1: a password in an answer is not saved", JSON.stringify(s.store));
+    ok(!has(block(s, LOGIN), "hunter2"), "B1: nor shown in the card's answer");
+    const again = loadPlugin({ store: s.store });
+    ok(has(block(again, LOGIN), "Change"), "B1: the card is still answered after a restart");
+  });
+  await test("B1 old records", async () => {
+    const s = loadPlugin();
+    block(s, LOGIN); await press(block(s, LOGIN), "Go");
+    const id = Object.keys(s.store.s1)[0];
+    s.store.s1[id].answered = { text: "login hunter2", choice: "Go", undo: true, mode: "once" };
+    const old = loadPlugin({ store: s.store });
+    const tree = block(old, LOGIN); await tick();
+    ok(!JSON.stringify([old.store, old.named]).includes("hunter2"), "B1: an answer saved by an older version is cleaned", JSON.stringify(old.store));
+    ok(has(tree, "Change") && !has(tree, "hunter2"), "B1: and its card stays answered");
+  });
+  await test("B2", async () => {
+    const s = loadPlugin(); const code = 'root = Card("D", [a])\n$n = 1\na = Actions([Button("Deploy", reply("deploy now")), Button("Clear", reset()), Button("More", set($n, 2))])';
+    await press(block(s, code), "Pin");
+    const dlg = s.reg.dialogs.find((d) => d.id === "expand"); const props = { data: { savedId: s.named.saved.items[0].id } };
+    await press(dlg.render(null, props), "Clear"); await press(dlg.render(null, props), "Deploy"); await press(dlg.render(null, props), "More");
+    ok(s.prompts.length === 0, "B2: a saved card sends nothing, not even after Clear", JSON.stringify(s.prompts));
+    const clear = button(dlg.render(null, props), "Clear"); ok(!clear || clear.p.disabled === true, "B2: Clear is disabled in a saved card");
+    const imp = s.reg.dialogs.find((d) => d.id === "import");
+    fieldsOf(imp.render(null, { data: { sessionId: "s1" } }))[0].SetText(code);
+    await press(imp.render(null, {}), "Clear"); await press(imp.render(null, {}), "Deploy");
+    ok(s.prompts.length === 0, "B2: nor does an import preview", JSON.stringify(s.prompts));
+  });
+  await test("B3", async () => {
+    const s = loadPlugin();
+    const a = 'root = Card("A", [i], {id: "v"})\n$name = ""\ni = Input("Name", $name)', b = 'root = Card("B", [i, t], {id: "v"})\n$email = ""\ni = Input("Email", $email)\nt = Text("e=" + $email)';
+    fieldsOf(block(s, a))[0].SetText("Ana");
+    const ed = fieldsOf(block(s, b))[0];
+    ok(ed.Text() === "", "B3: a field of another variable starts with its own value", ed.Text());
+    ed.SetText("x@y.z");
+    ok(has(block(s, b), "e=x@y.z"), "B3: and writes to its own variable");
+    ok(fieldsOf(block(s, a))[0].Text() === "Ana", "B3: the first field keeps its text");
+  });
+  await test("B4", async () => {
+    const s = loadPlugin(); const code = 'root = Card("P", [Text("x")])';
+    await press(block(s, code), "Pin"); block(s, code);
+    const n = s.calls.savedGets; for (let i = 0; i < 20; i++) block(s, code);
+    ok(s.calls.savedGets === n, "B4: drawing a card does not read the saved cards again", String(s.calls.savedGets - n));
+    ok(!!button(block(s, code), "Unpin"), "B4: the pin shows as pinned");
+    await press(block(s, code), "Unpin"); ok(!button(block(s, code), "Unpin") && s.named.saved.items.length === 0, "B4: and as unpinned");
+  });
+  await test("B5", async () => {
+    const s = loadPlugin({ app: true });
+    const a = 'root = Card("A", [i, t])\n$q = ""\ni = Input("Q", $q)\nt = Text("q=" + $q + " @" + @all)\n@all = 0', b = 'root = Card("B", [LineChart(["a", "b"], [Series("x", [1, 2])]), Image("https://e.com/a.png")])';
+    const va = newView(), vb = newView();
+    const drawA = () => block(s, a, "s1", va), drawB = () => block(s, b, "s1", vb);
+    drawA(); drawA(); drawB();
+    ok(vb.builds === 1, "B5: a card is built once", String(vb.builds));
+    drawB(); ok(vb.builds === 1, "B5: and not again while nothing changes", String(vb.builds));
+    fieldsOf(drawA())[0].SetText("hey");
+    ok(has(drawA(), "q=hey"), "B5: typing shows in its card"); drawB();
+    ok(vb.builds === 1, "B5: and leaves the others alone", String(vb.builds));
+    const moves = (name, change) => { const n = vb.builds; change(); drawB(); ok(vb.builds === n + 1, "B5: a card follows " + name, String(vb.builds - n)); drawB(); ok(vb.builds === n + 1, "B5: once, " + name); };
+    moves("the theme", () => s.themeChanged.Fire());
+    moves("the language", () => { s.host.locale = "es"; });
+    moves("the chosen style", () => { const sel = [...walk(s.reg.pages[0].render(null, {}))].find((n) => n.__node === "select"); propsOf(sel).onChange({ value: "nordic-frost" }); });
+    moves("an image that fails", () => { s.host.images["https://e.com/a.png"] = "failed"; });
+    const n = vb.builds; await press(drawB(), "Pin"); ok(!!button(drawB(), "Unpin") && vb.builds === n + 1, "B5: a card follows its pin");
+    block(s, 'root = Card("C", [Button("Up", set(@all, 7))])'); await press(block(s, 'root = Card("C", [Button("Up", set(@all, 7))])'), "Up");
+    ok(has(drawA(), "@7"), "B5: a card follows @state set by another", textOf(drawA()));
+    s.submit({ sessionId: "s1" }); ok(has(drawA(), "Closed"), "B5: a card follows being closed");
+  });
+  await test("B5 images", async () => {
+    const s = loadPlugin(); const view = newView(); const first = 'root = Card("F", [LineChart(["a", "b"], [Series("x", [1, 2])])])';
+    block(s, first, "s1", view);
+    for (let i = 0; i < 260; i++) block(s, 'root = Card("N' + i + '", [LineChart(["a", "b"], [Series("x", [1, ' + (i + 3) + '])])])');
+    ok(s.calls.released.length > 0, "B5: charts out of use are freed");
+    const ids = [...walk(block(s, first, "s1", view))].map((n) => propsOf(n).image).filter(Boolean);
+    ok(ids.length === 1 && !s.calls.released.includes(ids[0]), "B5: a kept card never draws a freed image", ids.join());
+  });
+  await test("B6", async () => {
+    const code = 'root = Card("Far", [Text("far away")])';
+    const list = []; for (let i = 0; i < 150; i++) list.push(reply("m" + i)); list.push(reply("start", code)); list.push(user("u0"));
+    const reads = [];
+    const resource = (url, version, split) => {
+      reads.push(url + "#" + version); const q = new URL("http://x" + url).searchParams; const at = Number(q.get("cursor") || 0), page = list.slice(at, at + Number(q.get("limit")));
+      const cursor = at + page.length < list.length ? { next: String(at + page.length) } : {};
+      return split === true ? { status: "ready", generation: 1, items: items(page), json: { cursor } } : { status: "ready", generation: 1, json: { data: page, cursor } };
+    };
+    const s = loadPlugin({ resource });
+    ok(has(footer(s, "start"), "far away"), "B6: a turn longer than one page still finds its card");
+    const n = reads.length; for (let i = 0; i < 10; i++) footer(s, "start");
+    ok(reads.length === n, "B6: a finished turn reads nothing again", String(reads.length - n));
+  });
+  await test("B6 errors", async () => {
+    const list = [reply("a1", 'root = Card("Kept", [Text("still here")])'), user("u1")]; let res = { status: "ready", generation: 1, items: items(list), json: {} };
+    const s = loadPlugin({ resource: () => res }); s.host.session.busy = true;
+    ok(has(footer(s, "a1"), "still here"), "B6: the card shows");
+    res = { status: "error", generation: 1, error: "down" };
+    ok(has(footer(s, "a1"), "still here"), "B6: a failed read does not take the card away");
+  });
+  await test("B6 half-read", async () => {
+    let list = [reply("a1"), user("u1")], gen = 1;
+    const s = loadPlugin({ resource: () => ({ status: "ready", generation: gen, items: items(list), json: {} }) });
+    footer(s, "a1", null, { completed: false });
+    list = [user("u2"), reply("a1"), user("u1")]; gen++; footer(s, "a1", null, { completed: false });
+    list = [user("u2"), reply("a1", 'root = Card("Late", [Text("came last")])'), user("u1")]; gen++;
+    ok(has(footer(s, "a1"), "came last"), "B6: a turn still running when the next prompt is queued keeps being read");
+  });
+  await test("B7", async () => {
+    const s = loadPlugin(); const code = 'root = Card("S", [Button("Hide", set($e, false)), $e ? Input("Mail", $m, "", {required: true}) : null, Submit("Send it", reply("done"))])\n$e = true\n$m = ""';
+    const send = () => [...walk(block(s, code))].filter((n) => n.__node === "button" || n.__node === "frame" || n.__node === "row" || n.__node === "box").filter((n) => has(n, "Send it")).map(propsOf).filter((p) => p.disabled !== undefined || p.onPress).pop() || {}; send();
+    ok(send().disabled === true, "B7: Submit waits for a required field");
+    await press(block(s, code), "Hide");
+    ok(!send().disabled, "B7: and stops waiting for one that is gone"); send().onPress({}); await tick();
+    ok(s.prompts[0] === "done", "B7: and sends", JSON.stringify(s.prompts));
+  });
+  await test("B8", async () => {
+    const s = loadPlugin(); const code = 'root = Card("N", [i, Button("Zz", set($n, "zz")), Button("Back", reset())])\n$n = "Ana"\ni = Input("Name", $n)';
+    const ed = fieldsOf(block(s, code))[0]; await press(block(s, code), "Zz");
+    ok(ed.Text() === "zz", "B8: a field follows set()", ed.Text());
+    await press(block(s, code), "Back"); ok(ed.Text() === "Ana", "B8: reset() brings the initial value back", ed.Text());
+    ed.SetText("Eva"); s.reg.actions[0].run({ code, language: "gptui", sessionId: "s1" });
+    ok(ed.Text() === "Ana" && fieldsOf(block(s, code))[0].Text() === "Ana", "B8: so does the block's Reset action", ed.Text());
+  });
+  await test("B9", async () => {
+    const s = loadPlugin(); block(s, LOGIN); fieldsOf(block(s, LOGIN))[0].SetText("hunter2");
+    const code = 'root = Card("Long", [i])\n$x = ""\ni = Input("Field", $x)\nt = Text("' + "word ".repeat(60) + '")';
+    for (let i = 5; i < code.length; i++) stream(s, code.slice(0, i));
+    ok(fieldsOf(block(s, LOGIN))[0].Text() === "hunter2", "B9: a long stream does not push another card out");
+    fieldsOf(stream(s, code.slice(0, -1)))[0].SetText("typed early");
+    ok(fieldsOf(block(s, code))[0].Text() === "typed early", "B9: what was typed while it streamed stays");
+  });
+  await test("B10", async () => {
+    const delays = []; let res = null; globalThis.task = { delay: (n, fn) => { delays.push(fn); } };
+    try {
+      const s = loadPlugin({ resource: () => res }); const n = delays.length;
+      for (res of [{ status: "loading" }, { status: "error" }, { status: "ready", generation: 1, items: [], json: {} }]) for (let i = 0; i < 5; i++) footer(s, "a1");
+      ok(delays.length === n, "B10: drawing a footer starts no timers", String(delays.length - n));
+    } finally { delete globalThis.task; }
+  });
+  await test("B12", async () => {
+    let code = 'a0 = ["x", "y"]\n'; for (let i = 1; i <= 24; i++) code += `a${i} = [a${i - 1}, a${i - 1}]\n`;
+    const s = loadPlugin(); const t0 = Date.now(); const tree = block(s, code + 'root = Card("Big", [Text(join(a24)), Text("the rest")])');
+    ok(Date.now() - t0 < 500, "B12: a value that doubles on every line is cut short", Date.now() - t0 + " ms"); ok(has(tree, "the rest"), "B12: the rest of the card still shows");
+    ok(s.calls.warns.some((w) => w.includes("too large")), "B12: and it is logged");
+    let inline = 'b0 = "' + "z".repeat(1000) + '"\n'; for (let i = 1; i <= 7; i++) inline += `b${i} = b${i - 1} + b${i - 1}\n`;
+    const list = "[" + "b7,".repeat(2999) + "b7]", block2 = { vars: {}, initials: {} };
+    const out = L.evaluateProgram(L.parseProgram(inline + "j = join(" + list + ")\nk = " + list + ' + ""'), block2);
+    ok(out.over && !out.env.j && !out.env.k, "B12: nor can one line join a huge text");
+    const deep = "x = " + "(".repeat(20000) + "1" + ")".repeat(20000); let threw = false; try { L.parseProgram(deep); } catch (e) { threw = true; } ok(!threw, "B12: deep nesting does not overflow the stack");
+  });
+  await test("B13", async () => {
+    const s = loadPlugin();
+    const v = (src, opts) => [...walk(block(s, 'root = Card("V", [Text("t"), Video(' + JSON.stringify(src) + ', "T"' + (opts || "") + ")])"))].find((n) => n.__node === "video");
+    const blocked = ["/api/session", "/API/session", " /api/session ", "/api", "\\api\\session", "/./api/session", "/%61pi/session", "/api%2fsession", "/x/../api/session", "/%2e/api/session", "/api /session", "/api./session",
+      "file:///c:/v.mp4", "FILE:/v.mp4", "javascript:alert(1)", "data:video/mp4;base64,AAAA", "//server/share/v.mp4", "\\\\server\\share\\v.mp4", "..\\v.mp4", "../v.mp4", "clips/../../v.mp4", "C:\\workspace\\..\\v.mp4", "\\\\?\\C:\\v.mp4"];
+    for (const bad of blocked) ok(!v(bad), "B13: video refuses " + bad);
+    for (const good of ["https://e.com/v.mp4", "HTTP://e.com/v.mp4", "clips/intro.mp4", "clips\\intro.mp4", "C:\\workspace\\clip.mp4", "C:/workspace/clip.mp4", "/workspace/clip.mp4"])
+      ok(propsOf(v(good) || { args: [] }).src === good.trim(), "B13: video keeps " + good, JSON.stringify(v(good) && propsOf(v(good)).src));
+    const p = (poster) => propsOf(v("https://e.com/v.mp4", ', {poster: ' + JSON.stringify(poster) + "}") || { args: [] });
+    for (const bad of ["/api/session", "/API/session", " /api/session ", "\\api\\session", "/./api/session", "/%61pi/session", "file:///c:/p.png", "javascript:alert(1)", "data:text/html,x", "//server/share/p.png", "\\\\server\\share\\p.png", "..\\p.png", "a/../../p.png", "C:\\workspace\\p.png"])
+      ok(!p(bad).poster, "B13: poster refuses " + bad);
+    for (const good of ["https://e.com/p.png", "data:image/png;base64,AAAA", "assets/poster.png", "assets\\poster.png", "./poster.png"])
+      ok(p(good).poster === good, "B13: poster keeps " + good, p(good).poster);
+  });
+  await test("B13 VideoFailed", async () => {
+    const s = loadPlugin(); const view = newView();
+    const code = 'root = Card("V", [Video("https://e.com/v.mp4", "T")])';
+    const draw = () => block(s, code, "s1", view);
+    draw(); draw(); const n = view.builds;
+    ok(n === 1, "B13: a video card builds once", String(n));
+    s.host.videoFailed["https://e.com/v.mp4"] = true; draw();
+    ok(view.builds === n + 1, "B13: a video that fails redraws its card", String(view.builds - n));
+  });
+  await test("streaming restores saved state", async () => {
+    const code = 'root = Card("N", [i, t])\n$n = "Ana"\ni = Input("Name", $n)\nt = Text("n=" + $n)';
+    const s = loadPlugin(); fieldsOf(block(s, code))[0].SetText("Eva");
+    const again = loadPlugin({ store: s.store });
+    for (let i = 5; i < code.length; i++) stream(again, code.slice(0, i));
+    const tree = block(again, code);
+    ok(fieldsOf(tree)[0].Text() === "Eva" && has(tree, "n=Eva"), "streaming: a finished fence restores what was saved", textOf(tree));
+    const third = loadPlugin({ store: s.store });
+    for (let i = 5; i < code.length; i++) stream(third, code.slice(0, i));
+    fieldsOf(stream(third, code.slice(0, code.length - 1)))[0].SetText("Zoe");
+    const finalTree = block(third, code);
+    ok(fieldsOf(finalTree)[0].Text() === "Zoe" && has(finalTree, "n=Zoe"), "streaming: what was typed while it streamed wins over saved text", textOf(finalTree));
+  });
+  await test("B14", async () => {
+    const s = loadPlugin(); const widths = (pairs) => [...walk(block(s, 'root = Card("L", [BarList(' + pairs + ")])"))].map(propsOf).filter((p) => /\.b\d+\.f$/.test(p.key || "")).map((p) => p.grow);
+    const small = widths('[["a", 0.5], ["b", 0.25]]'), big = widths('[["a", 50], ["b", 25]]');
+    ok(small.length > 0 && small.join() === big.join(), "B14: bars of values below 1 fill the row like any other", small.join() + " vs " + big.join());
+  });
+  await test("B15", async () => {
+    const s = loadPlugin(); await press(block(s, 'root = Card("P", [Text("x")])'), "Pin"); const panel = s.reg.panels[0];
+    const line = () => [...walk(panel.render(null, {}))].map(propsOf).find((p) => String(p.key).startsWith("betterui.saved.row.")).border;
+    const before = line(); block(s, 'root = Card("T", [Text("x")], {theme: "neon-eva"})');
+    ok(line() === before, "B15: the saved panel keeps the chosen style's colors", before + " → " + line());
+  });
+  await test("same program twice", async () => {
+    const code = 'root = Card("Twin", [Text("x")])'; const list = [reply("a2", code), reply("a1", code), user("u1")];
+    const s = loadPlugin({ resource: () => ({ status: "ready", generation: 1, items: items(list), json: { data: list } }) });
+    const keys = [...walk(footer(s, "a1", null, { steps: 2 }))].map((n) => propsOf(n).key).filter((k) => String(k).startsWith("betterui.f."));
+    ok(keys.length === 2 && new Set(keys).size === 2, "the same program twice in a reply has two keys", keys.join());
+  });
+  await test("closed after a restart", async () => {
+    const s = loadPlugin(); const code = 'root = Card("Old", [Choice(["Yes", "No"])])'; block(s, code); s.submit({ sessionId: "s1" });
+    const again = loadPlugin({ store: s.store }); ok(has(block(again, code), "Closed"), "a closed card stays closed after a restart");
+    await press(block(again, code), "Yes"); ok(again.prompts.length === 0, "and sends nothing");
+  });
+  await test("editor kept by the host", async () => {
+    const s = loadPlugin({ editorText: "from another field" });
+    const ed = fieldsOf(block(s, 'root = Card("E", [Input("Name", $n)])\n$n = "Ana"'))[0]; ok(ed.Text() === "Ana", "a field never starts with text the host kept for another", ed.Text());
+  });
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+})();

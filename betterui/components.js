@@ -170,24 +170,17 @@ function create(h) {
     for (const k of ["radius", "border", "fill", "pad", "px", "py", "clip"]) delete p[k];
     return p;
   }
+  // Every ui.image goes through here: what a memo draws has to follow the image's own state.
+  function image(props, fallback) {
+    if (props.src && h.sawImage) h.sawImage(props.src);
+    return fallback === undefined ? ui.image(props) : ui.image(props, fallback);
+  }
   function fade(extra) { return Object.assign({ enter: "fade", exit: "fade" }, extra || {}); }
 
   // Discreet copy actions (Code / DiffCard / DataTable CSV): same ghost-muted small iconButton
-  // as the card row in init.js. Goes through h.copy (which probes Clipboard, then System);
-  // when the host hands over no copy surface at all this is a silent no-op, never a throw.
-  function copyViaHost(s) {
-    if (!s) return false;
-    try { if (typeof h.copy === "function" && h.copy(s) !== false) return true; } catch (e) { }
-    try { if (typeof h.copyText === "function") { h.copyText(s); return true; } } catch (e) { }
-    try {
-      const clip = h.clipboard || h.Clipboard;
-      if (clip && typeof clip.CopyText === "function") { clip.CopyText(s); return true; }
-      if (clip && typeof clip.SetText === "function") { clip.SetText(s); return true; }
-    } catch (e) { }
-    return false;
-  }
+  // as the card row in init.js.
   function copyButton(key, label, payload) {
-    return ui.iconButton({ key, icon: "copy", label, help: label, variant: "ghost-muted", size: "small", onPress: () => copyViaHost(payload) });
+    return ui.iconButton({ key, icon: "copy", label, help: label, variant: "ghost-muted", size: "small", onPress: () => h.copy(payload) });
   }
 
   // Split a leading title (and subtitle) off a component's args: X("Title", "Sub", [kids]) or X([kids]).
@@ -250,7 +243,7 @@ function create(h) {
   function chartImage(svg, w, hgt, key) {
     const id = h.svg(svg);
     if (!id) return ui.box({ key, w: "full", aspect: w / hgt, radius: 8, fill: P.tile });
-    return ui.box({ key, w: "full", aspect: w / hgt }, [ui.image({ key: key + ".img", image: id, w: "full", h: "full", fit: "contain", label: "chart" })]);
+    return ui.box({ key, w: "full", aspect: w / hgt }, [image({ key: key + ".img", image: id, w: "full", h: "full", fit: "contain", label: "chart" })]);
   }
 
   function fmtAxis(v) {
@@ -340,7 +333,7 @@ function create(h) {
     const svg = charts.donut({ items, track: h.color(P.track) });
     const id = h.svg(svg);
     const ring = ui.box({ key: path + ".r", w: 132, h: 132 }, [
-      id ? ui.image({ key: path + ".img", image: id, w: 132, h: 132, fit: "contain", label: "chart" }) : null,
+      id ? image({ key: path + ".img", image: id, w: 132, h: 132, fit: "contain", label: "chart" }) : null,
       ui.col({ key: path + ".m", w: 132, h: 132, center: true, gap: 0, pin: { left: 0, top: 0 } }, [
         ui.text(center !== undefined && center !== null ? str(unbind(center)) : group(total), { size: 20, weight: "semibold", color: "text-strong", tabular: true, mono: true }),
         ui.text(center !== undefined && center !== null ? "" : t("total"), S.caption),
@@ -505,7 +498,9 @@ function create(h) {
   // A card counts as answered for locking only in "once" mode: reply(text, "multi") keeps it open.
   const answered = (block) => (block === h.block && h.locked ? !!h.locked() : !!(block.answered && block.answered.mode !== "multi"));
   // reset() is how a locked card is reopened, so a button that resets stays pressable.
+  // Except on a read-only card (a saved or imported one), which never reopens.
   function resets(action) {
+    if (h.readOnly && h.readOnly()) return false;
     const call = action && action.action;
     if (!call) return false;
     if (call.name === "reset") return true;
@@ -540,20 +535,31 @@ function create(h) {
     }));
   }
 
+  // One editor per place and variable: another program of the same card can put a field of another
+  // variable in the same place.
   function editorFor(block, key, initial, bind) {
-    let ed = block.editors[key];
+    const id = bind ? key + "|" + bind : key;
+    let ed = block.editors[id];
     if (!ed) {
-      ed = h.createEditor(initial === undefined || initial === null ? "" : str(initial));
-      block.editors[key] = ed;
+      const first = initial === undefined || initial === null ? "" : str(initial);
+      ed = h.createEditor(first);
+      // The host keeps a plugin's n-th editor, text included, when the plugin loads again.
+      try { if (ed.Text() !== first) ed.SetText(first); } catch (e) { }
+      block.editors[id] = ed;
+      const info = block.fields[id] = { bind: bind || null, initial: first, quiet: null };
       try {
         ed.Changed.Connect((txt) => {
-          if (isLocked()) return;
-          try { block.localState[key] = Object.assign({}, block.localState[key] || {}, { touched: true }); } catch (e) { }
-          if (bind) { if (h.setVar) h.setVar(bind, txt); else block.vars[bind] = txt; }
-          if (!bind || !h.setVar) { try { h.changed(block, true); } catch (e) { } }
+          const quiet = info.quiet;
+          info.quiet = null;
+          if (isLocked() || quiet === txt) return;
+          if (bind && str(h.valueOf(bind)) === txt) return; // set from its variable, not typed
+          block.localState[key] = Object.assign({}, block.localState[key] || {}, { touched: true });
+          if (bind) h.setVar(bind, txt, id);
+          else h.changed(block);
         });
       } catch (e) { }
     }
+    if (h.sawEditor) h.sawEditor(ed);
     return ed;
   }
 
@@ -666,12 +672,16 @@ function create(h) {
   }
   // Fields with validation opts register themselves here (and in every enclosing Form/Wizard
   // context), so a Submit or a wizard button can re-check the live values when pressed.
-  const liveFields = new Map();
+  // Outside a Form a Submit checks every field of the card: `fields` are the ones drawn last, so a
+  // field that is no longer shown stops counting. `loose` holds what each such Submit was drawn with.
+  let fields = new Map();
+  let drawing = new Map();
+  let loose = [];
   const formStack = [];
   function regField(path, opts, get, custom) {
     if (!opts && !custom) return null;
     const entry = { path, opts: opts || {}, get: get || null, custom: custom || null, required: !!(opts && opts.required) };
-    liveFields.set(path, entry);
+    drawing.set(path, entry);
     for (const fc of formStack) fc.fields.set(path, entry);
     return entry;
   }
@@ -686,7 +696,7 @@ function create(h) {
     return out;
   }
   function scopeBad(ctx) {
-    const entries = ctx ? [...effectiveFields(ctx).values()] : [...liveFields.values()];
+    const entries = ctx ? [...effectiveFields(ctx).values()] : [...fields.values()];
     let any = false, required = false;
     for (const e of entries) if (entryError(e)) { any = true; if (e.required) required = true; }
     return { any, required, entries };
@@ -942,7 +952,7 @@ function create(h) {
     const cap = unbind(a[1]);
     return col(path, 6, [
       ui.box({ key: path + ".b", w: "full", radius: 14, clip: 14, layout: true, focusable: true, role: "button", onPress: () => h.setLocal(path, "big", !h.local(path, "big")) }, [
-        ui.image({ key: path + ".img", src, w: "full", maxH: h.local(path, "big") ? 900 : 320, radius: 14, fit: h.local(path, "big") ? "contain" : "cover", placeholder: P.tile, label: cap ? str(cap) : "image" },
+        image({ key: path + ".img", src, w: "full", maxH: h.local(path, "big") ? 900 : 320, radius: 14, fit: h.local(path, "big") ? "contain" : "cover", placeholder: P.tile, label: cap ? str(cap) : "image" },
           ui.box({ w: "full", h: 160, radius: 14, fill: P.tile, center: true }, [ui.icon("photo", { size: 20, color: "icon-weaker" })])),
       ]),
       cap ? text(cap, S.muted, { key: path + ".c" }) : null,
@@ -954,9 +964,9 @@ function create(h) {
     const open = h.local(path, "open");
     const tiles = srcs.map((s, i) => ui.box({ key: path + "." + i, w: "full", aspect: 1, radius: 12, clip: 12, focusable: true, role: "button",
       outline: open === i ? P.primary : undefined, outlineWidth: open === i ? 2 : undefined, onPress: () => h.setLocal(path, "open", open === i ? null : i) },
-      [ui.image({ key: path + ".i" + i, src: str(s[0]), w: "full", h: "full", radius: 12, fit: "cover", placeholder: P.tile, label: str(s[1] || "image") })]));
+      [image({ key: path + ".i" + i, src: str(s[0]), w: "full", h: "full", radius: 12, fit: "cover", placeholder: P.tile, label: str(s[1] || "image") })]));
     const big = typeof open === "number" && srcs[open] ? ui.box({ key: path + ".big" + open, w: "full", radius: 14, clip: 14, enter: h.motion ? "fade scale" : "none" }, [
-      ui.image({ key: path + ".bi", src: str(srcs[open][0]), w: "full", maxH: 640, fit: "contain", placeholder: P.tile, label: str(srcs[open][1] || "image") }),
+      image({ key: path + ".bi", src: str(srcs[open][0]), w: "full", maxH: 640, fit: "contain", placeholder: P.tile, label: str(srcs[open][1] || "image") }),
     ]) : null;
     return col(path + ".g", 10, [big, C.Grid([tiles, cols], path)].filter(Boolean));
   };
@@ -1006,7 +1016,7 @@ function create(h) {
     if (lead) {
       const ic = iconName(lead);
       const ls = str(lead);
-      const lead_ = ic ? iconTile(lead, key + ".i") : /^https?:/i.test(ls) ? ui.image({ key: key + ".im", src: ls, w: 32, h: 32, radius: 8, fit: "cover", placeholder: P.tile })
+      const lead_ = ic ? iconTile(lead, key + ".i") : /^https?:/i.test(ls) ? image({ key: key + ".im", src: ls, w: 32, h: 32, radius: 8, fit: "cover", placeholder: P.tile })
         : /[A-Z]|\s/.test(ls) ? avatar(lead, key + ".a", 30) : null;
       if (lead_) kids.push(lead_);
     }
@@ -1110,7 +1120,7 @@ function create(h) {
     if (trend && trend.length > 1) {
       const svg = charts.sparkline({ values: trend.map(num), color: h.color(num(trend[trend.length - 1]) >= num(trend[0]) ? P.primary : P.danger), bg: P.chartBg });
       const id = h.svg(svg);
-      if (id) kids.push(ui.image({ key: path + ".sp", image: id, w: 120, h: 36, fit: "contain", label: "trend" }));
+      if (id) kids.push(image({ key: path + ".sp", image: id, w: 120, h: 36, fit: "contain", label: "trend" }));
     }
     return ui.col({ key: path, gap: 4, grow: 1, shrink: true, minW: 0 }, kids);
   }
@@ -1194,7 +1204,7 @@ function create(h) {
     const id = h.svg(charts.gauge({ value: pct / 100, color: h.color(tn.fg === "text-weak" ? P.primary : tn.fg), track: h.color(P.track) }));
     return ui.col({ key: path, gap: 2, align: "center" }, [
       ui.box({ key: path + ".b", w: 160, h: 120 }, [
-        id ? ui.image({ key: path + ".img", image: id, w: 160, h: 120, fit: "contain", label: label || "gauge" }) : null,
+        id ? image({ key: path + ".img", image: id, w: 160, h: 120, fit: "contain", label: label || "gauge" }) : null,
         ui.col({ key: path + ".m", w: 160, h: 120, center: true, pt: 14 }, [
           ui.text(val !== undefined && val !== null && !isTone(val) ? str(val) : Math.round(pct) + "%", { size: 24, weight: "semibold", color: "text-strong", tabular: true, mono: true }),
         ]),
@@ -1206,7 +1216,8 @@ function create(h) {
   C.BarList = (a, path) => {
     const hasTitle = typeof unbind(a[0]) === "string";
     const pairs = pairsOf(unbind(hasTitle ? a[1] : a[0]));
-    const max = Math.max(1, ...pairs.map((p) => p.value));
+    const top = Math.max(0, ...pairs.map((p) => p.value));
+    const max = top > 0 ? top : 1;
     const rows = pairs.map((p, i) => col(path + "." + i, 5, [
       ui.row({ key: path + ".h" + i, w: "full", gap: 8 }, [
         text(p.label, { size: 12.5, color: "text-weak" }, { key: path + ".l" + i, grow: 1, shrink: true, truncate: true }),
@@ -1237,7 +1248,7 @@ function create(h) {
     const vals = listOf(unbind(a[0])).map(num);
     if (vals.length < 2) return null;
     const id = h.svg(charts.sparkline({ values: vals, color: h.color(toneOf(unbind(a[1]), "accent").fg === "text-weak" ? P.primary : toneOf(unbind(a[1]), "accent").fg), bg: P.chartBg }));
-    return id ? ui.image({ key: path, image: id, w: 120, h: 36, fit: "contain", label: "trend" }) : null;
+    return id ? image({ key: path, image: id, w: 120, h: 36, fit: "contain", label: "trend" }) : null;
   };
 
   // Table shell: one opaque surface, so a table reads the same over any wallpaper. A table with few columns fills the card (no scroll container, so rows stretch to the
@@ -1368,6 +1379,7 @@ function create(h) {
     for (const fc of formStack) fc.sawSubmit = true;
     const ctx = formStack.length ? formStack[formStack.length - 1] : null;
     const bad = scopeBad(ctx);
+    if (!ctx) loose.push(bad.required);
     const done = h.isReply(action) && answered(h.block);
     const lockedNow = isLocked();
     // Inside a Form: disabled while a required field is empty/invalid. The press handler stays
@@ -1565,7 +1577,8 @@ function create(h) {
     const opts = o.opts;
     const ed = editorFor(h.block, path, o.initial, o.bind);
     const getVal = () => { try { return ed && ed.Text ? ed.Text() : str(o.initial); } catch (e) { return str(o.initial); } };
-    if (opts && opts.type === "password" && o.bind) { try { h.secret && h.secret(o.bind); } catch (e) { } }
+    const secret = !!opts && opts.type === "password";
+    if (secret && h.secret) h.secret(o.bind || path);
     const ctxPaths = formStack.map((fc) => fc.path);
     if (hasValRules(opts)) regField(path, opts, getVal);
     const err = opts ? validateValue(getVal(), opts) : "";
@@ -1582,7 +1595,7 @@ function create(h) {
         if (isLocked()) return;
         const v = (ev && ev.text) || ed.Text();
         if (opts && validateValue(v, opts)) { setLoc(path, "touched", true); return; }
-        if (str(v).trim()) { ed.SetText(""); h.run(h.block, str(v), str(v)); }
+        if (str(v).trim()) { ed.SetText(""); h.run(h.block, str(v), secret ? "••••" : str(v)); }
       },
     });
     const errN = showErr ? errNode(showErr, path + ".e") : null;
@@ -1956,6 +1969,49 @@ function create(h) {
       .replace(/[òóôöõ]/g, "o").replace(/[ùúûü]/g, "u").replace(/ñ/g, "n").replace(/ç/g, "c");
   }
   function w5Url(s) { return /^https?:\/\//i.test(str(s)); }
+  // Video src and poster. The host reads http(s) URLs, plugin-relative files and workspace files for
+  // a video (d.ts UiVideoProps.src); a poster also goes through Images.Load, which adds data: URLs.
+  // Never let a program reach the signed-in server (/api/...), another scheme, a UNC path, or climb
+  // out with "..": the path is decoded and folded the way a server or a file system may read it.
+  function w5Folded(p) {
+    const out = [];
+    for (const seg of p.split("/")) {
+      if (seg === "" || seg === ".") continue;
+      if (seg === "..") return null;
+      out.push(seg);
+    }
+    return out;
+  }
+  function w5MediaSrc(value, poster) {
+    const raw = str(value).trim();
+    if (!raw || /[\u0000-\u001f\u007f]/.test(raw)) return "";
+    if (/^https?:\/\//i.test(raw)) return raw;
+    if (poster && /^data:image\//i.test(raw)) return raw;
+    let dec = raw;
+    for (let i = 0; i < 3; i++) {
+      try { const next = decodeURIComponent(dec); if (next === dec) break; dec = next; } catch (e) { break; }
+    }
+    const norm = dec.replace(/\\/g, "/");
+    const folded = w5Folded(norm);
+    if (norm.slice(0, 2) === "//" || !folded || !folded.length) return "";
+    const head = folded[0].toLowerCase().replace(/^[\s.]+|[\s.]+$/g, "");
+    const leading = norm[0] === "/";
+    if (leading && head === "api") return "";
+    const drive = /^[A-Za-z]:[\\/]/.test(raw);
+    if (drive) {
+      if (poster) return "";
+      const rest = norm.slice(2).split("/").slice(1);
+      return rest.some((seg) => seg === "" || seg === "..") ? "" : raw;
+    }
+    if (/^[A-Za-z][A-Za-z0-9+.-]*:/.test(norm) || norm.indexOf(":") >= 0) return "";
+    if (poster) {
+      if (leading) return ""; // Images.Load reads any leading "/" from the server
+      return norm.split("/").some((seg) => seg === "" || seg === "..") ? "" : raw;
+    }
+    const parts = norm.split("/").slice(leading ? 1 : 0);
+    if (!parts.length || parts.some((seg) => seg === "" || seg === "..")) return "";
+    return raw;
+  }
   function w5Host(s) {
     const hst = str(s).replace(/^https?:\/\//i, "").split("/")[0].split("?")[0].split("#")[0];
     return hst.replace(/^www\./i, "");
@@ -2125,16 +2181,12 @@ function create(h) {
     return text(segs.map((s) => typeof s === "string" ? s : str(s.text)).join(""), S.body, { key: path, selectable: true });
   };
 
-  // DiffCard("archivo.js", antes, después, {mode: "split"|"unified", expand: true}?)
-  // ui.diffView needs a DiffDocument from the host's Diff service (Diff.FromFiles), which
-  // components.js cannot reach on its own: use it when h exposes one (h.diffDocument /
-  // h.diffFromFiles / h.diff.FromFiles / h.Diff.FromFiles), else two Code blocks.
+  // DiffCard("archivo.js", antes, después): the file, its totals and both sides as Code blocks.
   C.DiffCard = (a, path) => {
     const file = str(unbind(a[0]));
     const before = str(unbind(a[1]));
     const after = str(unbind(a[2]));
     if (!before && !after) return null;
-    const opts = w5Opts(a, 3);
     const lang = w5Ext(file);
     const bl = before ? before.split(/\r?\n/) : [], al = after ? after.split(/\r?\n/) : [];
     let pre = 0;
@@ -2150,22 +2202,8 @@ function create(h) {
     if (removed > 0) headKids.push(badgeNode("-" + removed, "danger", path + ".rem"));
     headKids.push(copyButton(path + ".copy", t("copy"), unifiedDiffText(file, bl, al, pre, suf)));
     const kids = [ui.row({ key: path + ".h", gap: 8, align: "center", w: "full" }, headKids.filter(Boolean))];
-    let doc = null;
-    try {
-      if (typeof h.diffDocument === "function") doc = h.diffDocument(file, before, after);
-      else if (typeof h.diffFromFiles === "function") doc = h.diffFromFiles([{ path: file || "changes", before, after }]);
-      else if (h.diff && typeof h.diff.FromFiles === "function") doc = h.diff.FromFiles([{ path: file || "changes", before, after }]);
-      else if (h.Diff && typeof h.Diff.FromFiles === "function") doc = h.Diff.FromFiles([{ path: file || "changes", before, after }]);
-    } catch (e) { doc = null; }
-    if (doc && typeof ui.diffView === "function") {
-      kids.push(ui.diffView({
-        key: path + ".dv", diff: doc, mode: str(opts.mode || "unified").toLowerCase() === "split" ? "split" : "unified",
-        w: "full", file: file || undefined, expand: opts.expand === true ? true : undefined, label: file || undefined,
-      }));
-    } else {
-      if (before || !after) kids.push(text(t("before"), S.eyebrow, { key: path + ".lb" }), C.Code([before, lang], path + ".before"));
-      if (after) kids.push(text(t("after"), S.eyebrow, { key: path + ".la" }), C.Code([after, lang], path + ".after"));
-    }
+    if (before || !after) kids.push(text(t("before"), S.eyebrow, { key: path + ".lb" }), C.Code([before, lang], path + ".before"));
+    if (after) kids.push(text(t("after"), S.eyebrow, { key: path + ".la" }), C.Code([after, lang], path + ".after"));
     return ui.frame(shell({ key: path, w: "full", direction: "col", gap: 10, radius: 12, border: P.line, fill: P.panel, pad: 14 }), kids);
   };
 
@@ -2243,6 +2281,7 @@ function create(h) {
       try {
         const existed = !!(h.block && h.block.editors && h.block.editors[edKey]);
         ed = editorFor(h.block, edKey, q, null);
+        h.block.fields[edKey].initial = ""; // what reset() goes back to, not a search kept from before
         if (!existed && ed && ed.Changed && ed.Changed.Connect) {
           ed.Changed.Connect((txt) => {
             h.setLocal(path, "q", str(txt));
@@ -2297,7 +2336,7 @@ function create(h) {
     kids.push(tableShell(path + ".box", table, ncols));
     const csv = csvOf(head, view.map((o) => o.r));
     const footKids = [text(t("rowsCount", { shown: view.length, total: dataRows.length }), S.caption, { key: path + ".count", grow: 1, shrink: true })];
-    footKids.push(ui.iconButton({ key: path + ".copyCsv", icon: "copy", label: t("copyCsv"), help: t("copyCsv"), variant: "ghost-muted", size: "small", onPress: () => copyViaHost(csv) }));
+    footKids.push(ui.iconButton({ key: path + ".copyCsv", icon: "copy", label: t("copyCsv"), help: t("copyCsv"), variant: "ghost-muted", size: "small", onPress: () => h.copy(csv) }));
     if (pages > 1) {
       footKids.push(ui.iconButton({ key: path + ".prev", icon: "chevron-left", label: t("previous"), help: t("previous"), variant: "ghost-muted", size: "small", disabled: page <= 0, onPress: () => h.setLocal(path, "page", page - 1) }));
       footKids.push(text((page + 1) + " / " + pages, { size: 12, color: "text-weak", tabular: true, mono: true }, { key: path + ".pg" }));
@@ -2307,9 +2346,9 @@ function create(h) {
     return col(path, 10, kids);
   };
 
-  // Video("https://….mp4", "título?", {poster, muted, playing, loop, volume, fit}?) over ui.video.
+  // Video(src, "título?", {poster, muted, playing, loop, volume, fit}?) over ui.video.
   C.Video = (a, path) => {
-    const src = str(unbind(a[0]));
+    const src = w5MediaSrc(unbind(a[0]), false);
     if (!src) return null;
     let title = "", opts = w5Opts(a, 1);
     if (typeof unbind(a[1]) === "string") { title = str(unbind(a[1])); opts = w5Opts(a, 2); }
@@ -2317,12 +2356,13 @@ function create(h) {
     if (title) kids.push(text(title, S.heading, { key: path + ".t" }));
     if (typeof ui.video === "function") {
       const vp = { key: path + ".v", src, w: "full", h: 260, radius: 12, fit: "contain", controls: true, label: title || "video" };
-      if (typeof opts.poster === "string" && opts.poster) vp.poster = opts.poster;
+      if (typeof opts.poster === "string") { const poster = w5MediaSrc(opts.poster, true); if (poster) vp.poster = poster; }
       vp.muted = opts.muted !== undefined ? !!opts.muted : true;
       if (opts.playing !== undefined) vp.playing = !!opts.playing;
       if (opts.loop !== undefined) vp.loop = !!opts.loop;
       if (opts.volume !== undefined) vp.volume = Math.max(0, Math.min(1, num(opts.volume)));
       if (opts.fit === "cover" || opts.fit === "contain") vp.fit = opts.fit;
+      if (h.sawVideo) h.sawVideo(src);
       kids.push(ui.video(vp));
     } else {
       kids.push(C.Link([title || src, src], path + ".link"));
@@ -2351,7 +2391,7 @@ function create(h) {
     const kids = [];
     if (title) kids.push(text(title, S.heading, { key: path + ".t" }));
     kids.push(ui.box({ key: path + ".box", w: "full", radius: 14, clip: 14, layout: true },
-      [ui.image({ key: path + ".img" + idx, src: it.src, w: "full", h: 320, radius: 14, fit: "cover", placeholder: P.tile, label: it.cap || title || "image" },
+      [image({ key: path + ".img" + idx, src: it.src, w: "full", h: 320, radius: 14, fit: "cover", placeholder: P.tile, label: it.cap || title || "image" },
         ui.box({ w: "full", h: 160, radius: 14, fill: P.tile, center: true }, [ui.icon("photo", { size: 20, color: "icon-weaker" })]))]
       ));
     if (it.cap) kids.push(text(it.cap, S.muted, { key: path + ".cap" }));
@@ -2408,7 +2448,7 @@ function create(h) {
     }
     const imageNode = /^(https?:|data:image\/)/i.test(src)
       ? ui.box({ key: path + ".ib", w: "full", radius: 10, clip: 10 },
-        [ui.image({ key: path + ".im", src, w: "full", h: 180, radius: 10, fit: "cover", placeholder: P.tile, label: name || "image" },
+        [image({ key: path + ".im", src, w: "full", h: 180, radius: 10, fit: "cover", placeholder: P.tile, label: name || "image" },
           ui.box({ w: "full", h: 120, radius: 10, fill: P.tile, center: true }, [ui.icon("photo", { size: 24, color: "icon-weaker" })]))])
       : ui.box({ key: path + ".ib", w: "full", h: 120, radius: 10, fill: P.tile, center: true },
         [ui.icon("photo", { size: 24, color: "icon-weaker" })]);
@@ -2452,7 +2492,7 @@ function create(h) {
     if (trend && trend.length > 1) {
       const up = trend[trend.length - 1] >= trend[0];
       const id = h.svg(charts.sparkline({ values: trend, color: h.color(up ? P.primary : P.danger) }));
-      if (id) kids.push(ui.image({ key: path + ".sp", image: id, w: 110, h: 34, fit: "contain", label: "trend" }));
+      if (id) kids.push(image({ key: path + ".sp", image: id, w: 110, h: 34, fit: "contain", label: "trend" }));
     }
     return ui.frame(shell({ key: path, w: "full", direction: "row", gap: 12, align: "center", radius: 14, border: P.line, fill: P.panel, px: 14, py: 12 }), kids);
   };
@@ -2568,7 +2608,22 @@ function create(h) {
     catch (e) { h.warn(c.comp, e); return null; }
   }
 
-  return { comp, node, C, S, TONES, iconName, ICONS };
+  // Draws a whole card. A Submit outside a Form may come before its fields, or after one that just
+  // went away: when the fields drawn say otherwise than it was drawn with, draw once more.
+  function draw(c, path) {
+    const pass = () => {
+      drawing = new Map(); loose = [];
+      const n = comp(c, path);
+      fields = drawing;
+      return n;
+    };
+    const n = pass();
+    if (!loose.length) return n;
+    const required = scopeBad(null).required;
+    return loose.some((seen) => seen !== required) ? pass() : n;
+  }
+
+  return { comp, draw, node, C, S, TONES, iconName, ICONS };
 }
 
 module.exports = { create, pairsOf, seriesOf, toneOf, iconName };

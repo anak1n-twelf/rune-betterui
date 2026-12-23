@@ -102,8 +102,8 @@ Content
 - `Link("Docs", "https://…")` — an inline chip that copies the URL
 - `Sources([["Title", "https://…", "extract?"]])` — source list with domain; tapping copies the URL
 - `Rich([["plain"], ["bold", "strong"], ["link", "https://…"]])` — enriched text
-- `DiffCard("file.js", before, after)` — before/after diff (diff view, or two `Code` blocks where the host props do not allow it); its header copy icon copies a plain unified diff (`--- a/file`, `+++ b/file`, ` `/`-`/`+` lines), and in the fallback each `Code` block copies only its side
-- `Video("https://….mp4", "title?")`, `Carousel(["url", …], "title?")` — video; one image at a time with previous/next and dots
+- `DiffCard("file.js", before, after)` — before/after diff (two `Code` blocks); its header copy icon copies a plain unified diff (`--- a/file`, `+++ b/file`, ` `/`-`/`+` lines), and each `Code` block copies only its side
+- `Video("https://….mp4", "title?", {poster, muted, playing, loop, volume, fit}?)`, `Carousel(["url", …], "title?")` — video (`http(s)` URL or local file inside the plugin/workspace; never `/api/...` or another scheme; poster: URL, `data:image` or plugin file); one image at a time with previous/next and dots
 
 Data
 - `Metrics([Metric(label, value, delta?, trend?)])` — delta like `"+12%"`/`"-3%"`, trend a number list
@@ -145,7 +145,7 @@ Never emit these from a program; the host draws them under every finished card (
 - **Pin / Unpin** — saves or removes a snapshot of the card in the global Saved store (title, kind, code, public `$vars`, theme, session, `createdAt`; secret/password state is never saved). Re-pinning the same card+code does not duplicate it.
 - **Copy program** — the export path: copies the whole program in its hidden-comment transport (`<!--betterui … -->`), ready to paste into another chat.
 
-The **Saved** panel (command/menu; title "Saved"/"Guardadas") lists those snapshots across chats with search, and each row can be opened read-only in the expand dialog, copied as a program, or deleted. The panel also opens **Import**: paste a program as a hidden comment, a ```ui``` fence or raw code, preview it locked, and Save it into Guardadas; an invalid program is rejected with a message and saves nothing. `Code`, `DiffCard` and DataTable's Copy CSV use the same clipboard path (Clipboard service first, then System; with neither, an error toast and no throw).
+The **Saved** panel (command/menu; title "Saved"/"Guardadas") lists those snapshots across chats with search, and each row can be opened read-only in the expand dialog, copied as a program, or deleted. The panel also opens **Import**: paste a program as a hidden comment, a ```ui``` fence or raw code, preview it locked, and Save it into Guardadas; an invalid program is rejected with a message and saves nothing. `Code`, `DiffCard` and DataTable's Copy CSV use the same clipboard path.
 
 ## Patterns
 

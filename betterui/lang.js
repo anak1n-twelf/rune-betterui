@@ -5,6 +5,18 @@
 // set/reset/toggle/push/toggleIn/remove/reply/open/copy/seq. There are no loops, no user
 // functions and no host access.
 
+// Limits a program can reach but no real card does. References are shared, so a few lines like
+// `b = [a, a]` name a value that doubles each time it is drawn, joined or saved: what counts is a
+// value's size written out in full. Past a limit the value is left out and `over` is set.
+const MAX_CODE = 200000;
+const MAX_NEST = 100;    // brackets, ternaries and signs inside one another in the text
+const MAX_CHAIN = 400;   // operators or fields in a row
+const MAX_REFS = 200;    // names that go through one another
+const MAX_STEPS = 200000;
+const MAX_NODES = 20000;
+const MAX_DEPTH = 100;
+const MAX_TEXT = 200000;
+
 function isTable(v) { return typeof v === "object" && v !== null; }
 function str(v) {
   if (v === undefined || v === null) return "";
@@ -92,20 +104,23 @@ function tokenize(src) {
 
 function parseExpression(src) {
   const toks = tokenize(src);
-  let p = 0;
+  let p = 0, nest = 0;
+  const deeper = () => { if (++nest > MAX_NEST) throw new Error("nested too deep"); };
   const peek = () => toks[p];
   const isOp = (v) => peek().t === "op" && peek().v === v;
   const eatOp = (v) => { if (isOp(v)) { p++; return true; } return false; };
   const expectOp = (v) => { if (!eatOp(v)) throw new Error("expected " + v); };
 
   function parseTernary() {
-    const cond = parseOr();
-    if (eatOp("?")) { const a = parseTernary(); expectOp(":"); const b = parseTernary(); return { k: "?:", c: cond, a, b }; }
-    return cond;
+    deeper();
+    let e = parseOr();
+    if (eatOp("?")) { const a = parseTernary(); expectOp(":"); const b = parseTernary(); e = { k: "?:", c: e, a, b }; }
+    nest--;
+    return e;
   }
   function bin(next, ops) {
-    let l = next();
-    while (peek().t === "op" && ops.indexOf(peek().v) >= 0) { const op = peek().v; p++; l = { k: "bin", op, l, r: next() }; }
+    let l = next(), n = 0;
+    while (peek().t === "op" && ops.indexOf(peek().v) >= 0) { if (++n > MAX_CHAIN) throw new Error("too many operators"); const op = peek().v; p++; l = { k: "bin", op, l, r: next() }; }
     return l;
   }
   const parseOr = () => bin(parseAnd, ["||"]);
@@ -115,13 +130,18 @@ function parseExpression(src) {
   const parseAdd = () => bin(parseMul, ["+", "-"]);
   const parseMul = () => bin(parseUnary, ["*", "/", "%"]);
   function parseUnary() {
-    if (eatOp("!")) return { k: "not", x: parseUnary() };
-    if (eatOp("-")) return { k: "neg", x: parseUnary() };
-    return parsePostfix();
+    if (!isOp("!") && !isOp("-")) return parsePostfix();
+    deeper();
+    const k = isOp("!") ? "not" : "neg";
+    p++;
+    const e = { k, x: parseUnary() };
+    nest--;
+    return e;
   }
   function parsePostfix() {
-    let e = parsePrimary();
+    let e = parsePrimary(), n = 0;
     for (;;) {
+      if (++n > MAX_CHAIN) throw new Error("too many fields");
       if (eatOp(".")) {
         const tk = peek();
         if (tk.t !== "id") throw new Error("expected field");
@@ -194,6 +214,7 @@ const STMT = /^(\$|@)?([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*([\s\S]+)$/;
 
 function parseProgram(code) {
   const stmts = [];
+  if (String(code || "").length > MAX_CODE) return stmts;
   const lines = String(code || "").split("\n");
   let buf = "", st = { d: 0, q: null };
   const flush = (complete) => {
@@ -217,6 +238,22 @@ function parseProgram(code) {
 // ---------------------------------------------------------------- evaluation
 const ACTIONS = ["set", "reset", "toggle", "reply", "open", "copy", "push", "seq", "toggleIn", "remove"];
 
+// A value's size and depth written out in full: a list named twice counts twice. `seen` keeps what
+// each object came to, so measuring stays linear however much is shared.
+function weigh(v, seen) {
+  if (typeof v === "string") return { n: 1 + (v.length >> 6), d: 0 };
+  if (!isTable(v) || (v.action && v.action.k === "call")) return { n: 1, d: 0 };
+  const known = seen.get(v);
+  if (known) return known;
+  let n = 1, d = 0;
+  const add = (x) => { const w = weigh(x, seen); n += w.n; if (w.d > d) d = w.d; };
+  if (Array.isArray(v)) for (const x of v) add(x); else for (const k of Object.keys(v)) add(v[k]);
+  const out = { n: n > MAX_NODES ? Infinity : n, d: d + 1 };
+  seen.set(v, out);
+  return out;
+}
+function fits(v, seen) { if (!isTable(v)) return true; const w = weigh(v, seen || new Map()); return w.n <= MAX_NODES && w.d <= MAX_DEPTH; }
+
 function listOf(v) { return Array.isArray(v) ? v : v === undefined || v === null ? [] : [v]; }
 
 const HELPERS = {
@@ -231,7 +268,11 @@ const HELPERS = {
   avg: (a) => { const l = (a.length === 1 ? listOf(a[0]) : a); return l.length ? l.reduce((s, x) => s + num(x), 0) / l.length : 0; },
   len: (a) => Array.isArray(a[0]) ? a[0].length : str(a[0]).length,
   count: (a) => listOf(a[0]).filter((x) => a.length > 1 ? x == a[1] : !!x).length,
-  join: (a) => listOf(a[0]).map(str).join(a[1] === undefined ? ", " : str(a[1])),
+  join: (a) => {
+    const items = listOf(a[0]), sep = a[1] === undefined ? ", " : str(a[1]);
+    if (items.length * sep.length > MAX_TEXT) return null;
+    return items.map(str).join(sep);
+  },
   upper: (a) => str(a[0]).toUpperCase(),
   lower: (a) => str(a[0]).toLowerCase(),
   contains: (a) => Array.isArray(a[0]) ? a[0].indexOf(a[1]) >= 0 : str(a[0]).indexOf(str(a[1])) >= 0,
@@ -258,8 +299,10 @@ const HELPERS = {
 
 // Arguments that keep their AST so a component can write to state: the bindings ($var) of
 // inputs and every action argument.
+function overrun(ctx) { ctx.over = true; throw new Error("the program is too large"); }
 function evalAst(ast, ctx, stack) {
   if (!ast) return null;
+  if (++ctx.steps > MAX_STEPS) overrun(ctx);
   switch (ast.k) {
     case "lit": return ast.v;
     case "state": return ctx.getState(ast.name);
@@ -281,7 +324,13 @@ function evalAst(ast, ctx, stack) {
       if (ast.op === "||") { const l = evalAst(ast.l, ctx, stack); return l ? l : evalAst(ast.r, ctx, stack); }
       const l = evalAst(ast.l, ctx, stack), r = evalAst(ast.r, ctx, stack);
       switch (ast.op) {
-        case "+": return (typeof l === "string" || typeof r === "string") ? str(l) + str(r) : num(l) + num(r);
+        case "+": {
+          if (typeof l !== "string" && typeof r !== "string") return num(l) + num(r);
+          if (!fits(l) || !fits(r)) overrun(ctx);
+          const s = str(l) + str(r);
+          if (s.length > MAX_TEXT) overrun(ctx);
+          return s;
+        }
         case "-": return num(l) - num(r);
         case "*": return num(l) * num(r);
         case "/": { const d = num(r); return d === 0 ? 0 : num(l) / d; }
@@ -299,7 +348,11 @@ function evalAst(ast, ctx, stack) {
       if (ACTIONS.indexOf(ast.name) >= 0) return { action: ast };
       const h = HELPERS[ast.name];
       if (h && ast.name[0] === ast.name[0].toLowerCase()) {
-        try { return h(ast.args.map((x) => evalAst(x, ctx, stack))); } catch (e) { return null; }
+        try {
+          const args = ast.args.map((x) => evalAst(x, ctx, stack));
+          if (!args.every((x) => fits(x))) overrun(ctx);
+          return h(args);
+        } catch (e) { return null; }
       }
       const args = ast.args.map((x) => {
         if (x && x.k === "state") return { bind: x.name, scope: "block", value: ctx.getState(x.name) };
@@ -381,9 +434,12 @@ function evaluateProgram(stmts, block, shared) {
     if (!block.sharedNames || typeof block.sharedNames !== "object") block.sharedNames = {};
     if (!block.sharedDecls || typeof block.sharedDecls !== "object") block.sharedDecls = {};
   }
-  for (const s of stmts) {
-    walkAst(s && s.ast, (n) => { if (n.k === "shared" && n.name && block && block.sharedNames) block.sharedNames[n.name] = true; });
-    if (s.shared && block && block.sharedDecls) block.sharedDecls[s.name] = true;
+  if (block && block.scanned !== stmts) {
+    for (const s of stmts) {
+      walkAst(s && s.ast, (n) => { if (n.k === "shared" && n.name) block.sharedNames[n.name] = true; });
+      if (s.shared) block.sharedDecls[s.name] = true;
+    }
+    block.scanned = stmts;
   }
   const hasOwn = (o, k) => !!o && Object.prototype.hasOwnProperty.call(o, k);
   const hasApi = !!(shared && typeof shared.get === "function");
@@ -433,7 +489,10 @@ function evaluateProgram(stmts, block, shared) {
     return hasOwn(bag.initials, name) ? bag.initials[name] : undefined;
   };
   const cache = new Map();
+  const sizes = new Map();
   const ctx = {
+    steps: 0,
+    over: false,
     getState: (name) => {
       const v = block.vars[name] !== undefined ? block.vars[name] : block.initials[name];
       return v === undefined ? null : v;
@@ -449,8 +508,10 @@ function evaluateProgram(stmts, block, shared) {
     const ast = asts[name];
     if (!ast) return undefined;
     if (stack && stack.indexOf(name) >= 0) return undefined; // a cycle: left out
+    if (stack && stack.length >= MAX_REFS) { ctx.over = true; return undefined; }
     let v;
     try { v = evalAst(ast, ctx, (stack || []).concat(name)); } catch (e) { v = undefined; }
+    if (!fits(v, sizes)) { ctx.over = true; v = undefined; }
     cache.set(name, v);
     return v;
   };
@@ -463,6 +524,7 @@ function evaluateProgram(stmts, block, shared) {
       if (!hasShared(s.name)) {
         try {
           const v = evalAst(s.ast, ctx, []);
+          if (!fits(v, sizes)) { ctx.over = true; continue; }
           setShared(s.name, v);
           setSharedInitial(s.name, v);
         } catch (e) { }
@@ -473,20 +535,20 @@ function evaluateProgram(stmts, block, shared) {
     }
     if (!s.state) continue;
     if (block.initials[s.name] === undefined && s.complete) {
-      try { block.initials[s.name] = evalAst(s.ast, ctx, []); } catch (e) { }
+      try { const v = evalAst(s.ast, ctx, []); if (fits(v, sizes)) block.initials[s.name] = v; else ctx.over = true; } catch (e) { }
     }
     if (block.vars[s.name] === undefined && block.initials[s.name] !== undefined) block.vars[s.name] = block.initials[s.name];
   }
   const env = {};
   for (const name of Object.keys(asts)) { const v = ctx.resolve(name, []); if (v !== undefined) env[name] = v; }
-  block.env = env;
+  ctx.steps = 0; // an action evaluated later starts with a full allowance
   // ctx is NOT stored on the block: ctx.resolve closes over ctx itself, and assigning that cycle
   // onto block makes the host refuse the render ("Object assignment result contains a circular value").
-  return { env, ctx };
+  return { env, ctx, over: ctx.over };
 }
 
 module.exports = {
   isTable, str, num, fmtNumber, listOf, unbind, bindingOf, bindingScopeOf, bindingNameOf,
   tokenize, parseExpression, parseProgram, evalAst, evaluateProgram, ACTIONS, HELPERS,
-  walkAst, cardIdOf, stableCardId,
+  walkAst, cardIdOf, stableCardId, fits, MAX_CODE,
 };

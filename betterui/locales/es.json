@@ -75,5 +75,6 @@
   "stylePreviewTitle": "Vista previa",
   "stylePreviewSample": "Tarjeta de ejemplo",
   "stylePreviewSub": "Así se ven las tarjetas en tu chat",
-  "stylePreviewAction": "Aplicar"
+  "stylePreviewAction": "Aplicar",
+  "tooBig": "Esta tarjeta es demasiado grande para dibujarla."
 }
