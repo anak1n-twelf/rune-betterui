@@ -1,0 +1,16 @@
+title Por qué se cae todo con Redis
+row
+  icon you user blue: Tú
+  card api server: API | atiende la web
+  col
+    card redis zap red big: Redis | sesiones y cola | caído
+    data db database teal: Postgres | sigue bien
+  col
+    card auth shield violet: Login | nadie entra
+    card mail mail amber: Correos | se acumulan
+you -> api: entra
+api => redis: ¿quién eres?
+redis -> auth, mail
+api -> db
+callout auth: esto es lo que ve la gente
+key Si las sesiones viven en un solo sitio, ese sitio manda

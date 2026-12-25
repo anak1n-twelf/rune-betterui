@@ -63,7 +63,8 @@ function tokenize(src) {
   while (i < src.length) {
     const c = src[i];
     if (c === " " || c === "\t" || c === "\r" || c === "\n") { i++; continue; }
-    if (c === "/" && src[i + 1] === "/") break; // a trailing comment
+    if (c === "/" && src[i + 1] === "/") { while (i < src.length && src[i] !== "\n") i++; continue; } // a comment runs to the end of its line
+    if (c === "#" && /^[ \t]*$/.test(src.slice(src.lastIndexOf("\n", i - 1) + 1, i))) { while (i < src.length && src[i] !== "\n") i++; continue; } // a whole-line comment
     if (c === '"' || c === "'" || c === "`") {
       const q = c; let s = ""; i++;
       while (i < src.length && src[i] !== q) {
@@ -198,41 +199,68 @@ function parseExpression(src) {
 // ---------------------------------------------------------------- program
 // Lines join while a bracket or string stays open, so a long list can span several lines.
 function depthOf(s, state) {
-  let d = state.d, q = state.q;
+  let d = state.d, q = state.q, end = s.length;
   for (let i = 0; i < s.length; i++) {
     const c = s[i];
     if (q) { if (c === "\\") i++; else if (c === q) q = null; continue; }
     if (c === '"' || c === "'" || c === "`") q = c;
-    else if (c === "/" && s[i + 1] === "/") break;
+    else if (c === "/" && s[i + 1] === "/") { end = i; break; }
+    else if (c === "#" && /^[ \t]*$/.test(s.slice(0, i))) { end = i; break; }
     else if (c === "(" || c === "[" || c === "{") d++;
     else if (c === ")" || c === "]" || c === "}") d--;
   }
-  return { d, q };
+  return { d, q, end };
 }
 
 const STMT = /^(\$|@)?([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*([\s\S]+)$/;
+const STARTS = /^\s*[$@]?[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)/;
+const MAX_RETRIES = 40;
 
-function parseProgram(code) {
-  const stmts = [];
-  if (String(code || "").length > MAX_CODE) return stmts;
-  const lines = String(code || "").split("\n");
-  let buf = "", st = { d: 0, q: null };
-  const flush = (complete) => {
-    const text = buf.trim();
-    buf = ""; st = { d: 0, q: null };
-    if (!text || text.indexOf("//") === 0 || text[0] === "#") return;
+// Reads a program into its statements and the parts that could not be read, as { line, name, text }.
+// A bracket or quote left open would swallow every line after it: when a statement can't be read,
+// reading goes on at the next line that starts one. While it streams the last line is not finished.
+// Comments (`//` or `#` at the start of a line) are cut before they can open a quote or a bracket.
+function readStatements(code, streaming) {
+  const stmts = [], broken = [];
+  const src = String(code || "");
+  if (src.length > MAX_CODE) return { stmts, broken };
+  const lines = src.split("\n");
+  // Past a few broken statements any line that starts one ends the one before: reading stays linear.
+  let retries = 0, i = 0;
+  while (i < lines.length) {
+    let end = i, st = depthOf(lines[i], { d: 0, q: null });
+    while ((st.d > 0 || st.q) && end + 1 < lines.length && !(retries > MAX_RETRIES && STARTS.test(lines[end + 1]))) { end++; st = depthOf(lines[end], st); }
+    const open = st.d > 0 || !!st.q, last = end === lines.length - 1;
+    const text = ((end > i ? lines.slice(i, end).join("\n") + "\n" : "") + lines[end].slice(0, st.end)).trim().replace(/;$/, "").trim();
+    if (!text || text.indexOf("//") === 0 || text[0] === "#") { i = end + 1; continue; }
     const m = STMT.exec(text);
-    if (!m) return;
-    try { stmts.push({ state: m[1] === "$", shared: m[1] === "@", name: m[2], ast: parseExpression(m[3]), complete }); }
-    catch (e) { /* unfinished or broken: left out, the rest still renders */ }
-  };
-  for (const raw of lines) {
-    buf += (buf ? "\n" : "") + raw;
-    st = depthOf(raw, st);
-    if (st.d <= 0 && !st.q) flush(true);
+    let ast = null;
+    if (m) { try { ast = parseExpression(m[3]); } catch (e) { /* unfinished or broken: left out, the rest still renders */ } }
+    if (ast) { stmts.push({ state: m[1] === "$", shared: m[1] === "@", name: m[2], ast, complete: !open && !(streaming && last) }); i = end + 1; continue; }
+    if (streaming && last) break;
+    // Words that are no statement at all are only passed over.
+    if (m || /[=(]/.test(lines[i])) broken.push({ line: i + 1, name: m ? m[2] : "", text: lines[i].trim().slice(0, 80) });
+    let next = i + 1;
+    if (end > i) { retries++; while (next <= end && !STARTS.test(lines[next])) next++; }
+    i = next;
   }
-  if (buf.trim()) flush(false);
-  return stmts;
+  return { stmts, broken };
+}
+function parseProgram(code, streaming) { return readStatements(code, streaming).stmts; }
+
+// Where a program that starts at `from` ends: the "-->" that closes its comment, not one inside quotes
+// (`Text("A --> B")`), or -1.
+function closeOf(text, from) {
+  const first = text.indexOf("-->", from);
+  if (first < 0) return -1;
+  if (/(^|\n)[ \t]*$/.test(text.slice(from, first))) return first;
+  let st = { d: 0, q: null };
+  for (const line of text.slice(from, first).split("\n")) st = depthOf(line, st);
+  if (!st.q) return first;
+  const own = /\n[ \t]*-->/g;
+  own.lastIndex = first;
+  const m = own.exec(text), other = text.indexOf("<!--", first);
+  return m && (other < 0 || m.index < other) ? m.index + m[0].length - 3 : first;
 }
 
 // ---------------------------------------------------------------- evaluation
@@ -549,6 +577,6 @@ function evaluateProgram(stmts, block, shared) {
 
 module.exports = {
   isTable, str, num, fmtNumber, listOf, unbind, bindingOf, bindingScopeOf, bindingNameOf,
-  tokenize, parseExpression, parseProgram, evalAst, evaluateProgram, ACTIONS, HELPERS,
+  tokenize, parseExpression, parseProgram, readStatements, closeOf, evalAst, evaluateProgram, ACTIONS, HELPERS,
   walkAst, cardIdOf, stableCardId, fits, MAX_CODE,
 };

@@ -73,13 +73,14 @@ function loadPlugin(opts) {
   const named = opts.named || {};
   const calls = { savedGets: 0, released: [], svgs: 0, warns: [] };
   const redraws = signal();
+  const routedChanged = signal();
   const connected = signal();
   const themeChanged = signal();
   const events = [];
-  const host = { locale: "en", images: {}, videoFailed: {}, session: { messagesVersion: 1, busy: false } };
+  const host = { locale: "en", images: {}, videoFailed: {}, routed: null, session: { messagesVersion: 1, busy: false } };
   const services = {
     Server: { EncodeUri: encodeURIComponent, RequestAsync: async (method, url, body) => { if (/\/prompt$/.test(url)) prompts.push(body && body.text); return {}; }, Resource: opts.resource || (() => ({ Value: () => null, Loading: () => false })), Connected: connected, OnEvent: (prefix) => { const s = signal(); events.push({ prefix, fire: s.Fire }); return s; } },
-    Sessions: { Get: () => host.session },
+    Sessions: opts.noRouted ? { Get: () => host.session } : { Get: () => host.session, Routed: () => host.routed ? { id: host.routed } : null, RoutedChanged: routedChanged },
     Store: {
       SessionValue: (name, def) => {
         const box = name === "blocks" ? store : (named["s:" + name] = named["s:" + name] || {});
@@ -100,7 +101,7 @@ function loadPlugin(opts) {
     Dialog: { Open: (id, props) => { openedDialogs.push({ id, props: props || {} }); }, Close: () => {} },
     Layout: { OpenPanel: (id) => { openedPanels.push(id); }, TogglePanel: (id) => { openedPanels.push(id); }, PanelState: () => "closed" },
     Composer: opts.noComposer ? null : { Submitted: { Connect: (f) => { submittedFns.push(f); return { Disconnect() {} }; } } },
-    I18n: null, App: opts.app ? { Locale: () => host.locale, ReducedMotion: () => false } : null, Console: { Log() {}, Warn: (m) => { pluginWarns.push(String(m)); calls.warns.push(String(m)); } }, Contracts: { Provide() {} },
+    Embeds: opts.embeds || null, I18n: null, App: opts.app ? { Locale: () => host.locale, ReducedMotion: () => false } : null, Console: { Log() {}, Warn: (m) => { pluginWarns.push(String(m)); calls.warns.push(String(m)); } }, Contracts: { Provide() {} },
   };
   const ctx = {
     GetService: (n) => services[n] || null,
@@ -112,7 +113,7 @@ function loadPlugin(opts) {
   };
   factory(ctx);
   const submit = (ev) => { for (const f of submittedFns) f(ev); };
-  return { reg, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit, calls, host, redraws, connected, themeChanged, events };
+  return { reg, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit, calls, host, redraws, connected, themeChanged, events, routedChanged };
 }
 function signal() {
   let ver = 0; const cbs = [];

@@ -17,7 +17,7 @@ Más capturas (tabla, tiempo, opciones, formulario, DataTable y ajustes) en el [
    extráelo en `%APPDATA%\rune-opencode\plugins` (o en la carpeta de `--plugin-dir`), de modo que quede
    `%APPDATA%\rune-opencode\plugins\betterui\plugin.toml`. El zip ya trae la carpeta `betterui`.
 2. Reinicia Rune y activa el plugin cuando lo pida. Requiere OpenCode Rune con contrato de plugins **1.22**.
-3. Enseña al modelo: copia `betterui/skill/betterui/` en `%USERPROFILE%\.config\opencode\skills\betterui\`. Sin la
+3. Enseña al modelo: copia `betterui/skill/betterui/` y `betterui/skill/betterui-board/` en `%USERPROFILE%\.config\opencode\skills\`. Sin la
    skill, el modelo no sabe que existe el comentario.
 4. Pide algo visual: *«compara estos tres planes en una tabla»*, *«muéstrame las ventas como gráfico»*.
 
@@ -35,10 +35,23 @@ Más de 100 nombres (con alias), unos 75 componentes distintos:
 
 `Table` ocupa todo el ancho de la tarjeta y admite `{striped, compact, total, highlight, caption}`.
 
+**La pizarra** (apagada por defecto, en Ajustes › BetterUI): pide un dibujo o pregunta cómo funciona algo, sin nombrarla, y el agente lo hace con tiza de colores sobre
+el cuadro de escribir.
+
+**Reacciones** (apagadas por defecto): cuando no queda nada que decir, el agente puede contestar con un solo emoji animado. Tú
+eliges cada cuánto. Las doce animaciones vienen dentro del plugin
+(Noto Animated Emoji, de Google, CC BY 4.0): no se descarga nada.
+
+**Memes** (apagados por defecto): con tu propia clave gratuita de GIPHY, algunas reacciones son un GIF. Si pides uno, sale siempre.
+
+**Parte del servidor** (opcional): copia `server/` en `%USERPROFILE%\.config\opencode\plugins\betterui-reactions` y reinicia el
+servidor de OpenCode. Sortea las reacciones fuera del modelo y le avisa cuando un mensaje llega del móvil, que no dibuja tarjetas.
+Cópiala otra vez al actualizar BetterUI.
+
 Además: 17 estilos (uno para oscuro y otro para claro), tarjetas que se pueden ampliar, fijar, copiar e importar, y
 estado compartido entre las tarjetas de un chat.
 
 ## Más
 
 - [Referencia completa](docs/REFERENCE.md) (en inglés) · [Privacidad](PRIVACY.md) · [Cambios](CHANGELOG.md)
-- Licencia MIT.
+- Licencia MIT, salvo las partes que indican [`board/NOTICE`](board/NOTICE) y [`emoji/NOTICE`](emoji/NOTICE).

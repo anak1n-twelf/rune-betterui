@@ -19,7 +19,7 @@ function button(tree, label) {
 async function press(tree, label) { const b = button(tree, label); if (!b) return false; b.p.onPress({}); await tick(); await tick(); return true; }
 const block = (s, code, sid, view) => s.reg.blocks[0].render(view || null, { code, language: "gptui", sessionId: sid || "s1", streaming: false });
 const stream = (s, code, sid) => s.reg.blocks[0].render(null, { code, language: "gptui", sessionId: sid || "s1", streaming: true });
-const footer = (s, id, view, more) => s.reg.slots[0].render(view || null, Object.assign({ sessionId: "s1", messageId: id, steps: 1, completed: true }, more));
+const footer = (s, id, view, more) => s.reg.slots.find((x) => x.id === "betterui-footer").render(view || null, Object.assign({ sessionId: "s1", messageId: id, steps: 1, completed: true }, more));
 const LOGIN = 'root = Card("Login", [i, a])\n$pw = ""\ni = Input("Pass", $pw, "", {type: "password"})\na = Button("Go", reply("login " + $pw))';
 // A server list, newest first, as the host splits it.
 const reply = (id, code) => ({ id, type: "assistant", content: [{ type: "text", text: code ? "Hi\n<!--betterui\n" + code + "\n-->" : "Just text" }] });
@@ -239,6 +239,120 @@ const items = (list) => list.map((m) => ({ id: m.id, kind: m.type, text: JSON.st
   await test("editor kept by the host", async () => {
     const s = loadPlugin({ editorText: "from another field" });
     const ed = fieldsOf(block(s, 'root = Card("E", [Input("Name", $n)])\n$n = "Ana"'))[0]; ok(ed.Text() === "Ana", "a field never starts with text the host kept for another", ed.Text());
+  });
+  const resourceOf = (list) => (url, version, split) => {
+    const q = new URL("http://x" + url).searchParams; const at = Number(q.get("cursor") || 0), page = list.slice(at, at + Number(q.get("limit")));
+    const cursor = at + page.length < list.length ? { next: String(at + page.length) } : {};
+    return split === true ? { status: "ready", generation: 1, items: items(page), json: { cursor } } : { status: "ready", generation: 1, json: { data: page, cursor } };
+  };
+  await test("B7 over the block cap", async () => {
+    // 161 and 250 cards, one render each (one per message): a repeated pass must rebuild none.
+    for (const N of [161, 250]) {
+      const s = loadPlugin(); s.host.routed = "s1";
+      const views = [], codes = [];
+      for (let i = 0; i < N; i++) { views.push(newView()); codes.push('root = Card("C' + i + '", [Text("card ' + i + '")])'); }
+      const passAll = () => { for (let i = 0; i < N; i++) block(s, codes[i], "s1", views[i]); };
+      passAll();
+      const built = views.reduce((a, v) => a + v.builds, 0);
+      passAll(); passAll();
+      const rebuilt = views.reduce((a, v) => a + v.builds, 0) - built;
+      ok(rebuilt === 0, "B7: " + N + " cards in separate renders are not rebuilt on the next pass", String(rebuilt));
+      // All in a single message: one footer render draws them all.
+      const big = { id: "big", type: "assistant", content: [{ type: "text", text: codes.map((c) => "<!--betterui\n" + c + "\n-->").join("\n") }] };
+      const s2 = loadPlugin({ resource: resourceOf([big, user("u0")]) }); s2.host.routed = "s1"; const v2 = newView();
+      footer(s2, "big", v2); const built2 = v2.builds;
+      footer(s2, "big", v2); footer(s2, "big", v2);
+      ok(v2.builds === built2, "B7: " + N + " cards in one footer are not rebuilt on the next pass", String(v2.builds - built2));
+    }
+  });
+  await test("B8 secrets survive below the cap", async () => {
+    const s = loadPlugin(); s.host.routed = "s1";
+    const v = newView();
+    const code = 'root = Card("K", [i, a])\n$pw = ""\ni = Input("Pass", $pw, "", {type: "password"})\na = Button("Go", reply("go " + $pw))';
+    const draw = () => block(s, code, "s1", v);
+    fieldsOf(draw())[0].SetText("s3cr3t");
+    s.host.routed = "s2"; s.routedChanged.Fire();
+    block(s, 'root = Card("O", [Text("other")])', "s2", newView());
+    s.host.routed = "s1"; s.routedChanged.Fire();
+    const tree = draw();
+    ok(fieldsOf(tree)[0].Text() === "s3cr3t", "B8: a password value survives visiting another session below the cap", fieldsOf(tree)[0].Text());
+  });
+  await test("B8 secrets evicted last above the cap", async () => {
+    const s = loadPlugin(); s.host.routed = "s1";
+    const code = 'root = Card("K", [i])\n$pw = ""\ni = Input("Pass", $pw, "", {type: "password"})';
+    for (let i = 0; i < 100; i++) block(s, 'root = Card("A' + i + '", [Text("a' + i + '")])', "s1", newView());
+    const v = newView();
+    fieldsOf(block(s, code, "s1", v))[0].SetText("topsecret");
+    s.host.routed = "s2"; s.routedChanged.Fire();
+    for (let i = 0; i < 100; i++) block(s, 'root = Card("B' + i + '", [Text("b' + i + '")])', "s2", newView());
+    s.host.routed = "s1"; s.routedChanged.Fire();
+    const tree = block(s, code, "s1", v);
+    ok(fieldsOf(tree)[0].Text() === "topsecret", "B8: above the cap a block with a password value is evicted after plain blocks", fieldsOf(tree)[0].Text());
+  });
+  await test("B9 no duplicate fence card on return", async () => {
+    const code = 'root = Card("Fence", [Text("fence card")])';
+    const msg = { id: "f1", type: "assistant", content: [{ type: "text", text: "Hi\n```ui\n" + code + "\n```" }] };
+    const s = loadPlugin({ resource: resourceOf([msg, user("u0")]) }); s.host.routed = "s1";
+    ok(has(block(s, code, "s1", newView()), "fence card"), "B9: the code block draws the fence card");
+    s.host.routed = "s2"; s.routedChanged.Fire();
+    for (let i = 0; i < 161; i++) block(s, 'root = Card("N' + i + '", [Text("n' + i + '")])', "s2", newView());
+    s.host.routed = "s1"; s.routedChanged.Fire();
+    const ft = footer(s, "f1", newView());
+    ok(!has(ft, "fence card"), "B9: after returning, the footer does not draw a second copy of a claimed fence card", textOf(ft).slice(0, 80));
+    ok(has(block(s, code, "s1", newView()), "fence card"), "B9: the code block draws the card again");
+  });
+  await test("B10 streaming and programs stay bounded", async () => {
+    const s = loadPlugin(); s.host.routed = "s1";
+    const LL = require("../lang");
+    const real = LL.readStatements; let reads = 0;
+    LL.readStatements = function () { reads++; return real.apply(this, arguments); };
+    try {
+      const v = newView();
+      const codes = [];
+      for (let i = 1; i <= 500; i++) codes.push('root = Card("S' + i + '", [Text("frag ' + i + '")])');
+      let r0 = reads;
+      for (const code of codes) s.reg.blocks[0].render(v, { code, language: "gptui", sessionId: "s1", streaming: true });
+      ok(reads - r0 === 500, "B10: 500 streaming fragments are read once each, not cached", String(reads - r0));
+      r0 = reads;
+      block(s, codes[499], "s1", newView());
+      ok(reads - r0 === 1, "B10: a streamed fragment is not retained in programs", String(reads - r0));
+      block(s, 'root = Card("Live", [Text("live")])', "s1", newView());
+      const imp = s.reg.dialogs.find((d) => d.id === "import");
+      const ed = fieldsOf(imp.render(null, { data: { sessionId: "s1" } }))[0];
+      const preview = (i) => 'root = Card("P' + i + '", [Text("p' + i + '")])';
+      for (let i = 0; i < 500; i++) { ed.SetText(preview(i)); imp.render(null, { data: { sessionId: "s1" } }); }
+      r0 = reads;
+      ed.SetText(preview(0)); imp.render(null, { data: { sessionId: "s1" } });
+      ok(reads - r0 === 1, "B10: non-live programs stay bounded and old previews are evicted", String(reads - r0));
+    } finally { LL.readStatements = real; }
+  });
+  await test("B11 memory bounded over many sessions", async () => {
+    for (const noRouted of [false, true]) {
+      const s = loadPlugin(noRouted ? { noRouted: true } : undefined);
+      const LL = require("../lang");
+      const real = LL.readStatements; let reads = 0;
+      LL.readStatements = function () { reads++; return real.apply(this, arguments); };
+      const tag = noRouted ? "no Routed" : "Routed";
+      try {
+        const per = 60, sessions = 6, codesBy = [];
+        for (let j = 0; j < sessions; j++) {
+          const sid = "s" + (j + 1), codes = [];
+          for (let i = 0; i < per; i++) codes.push('root = Card("S' + j + 'C' + i + '", [Text("c' + i + '")])');
+          codesBy.push(codes);
+          if (!noRouted) { s.host.routed = sid; if (j > 0) s.routedChanged.Fire(); }
+          for (const code of codes) block(s, code, sid, newView());
+        }
+        if (!noRouted) { s.host.routed = "s1"; s.routedChanged.Fire(); }
+        const before = reads;
+        for (const code of codesBy[0]) block(s, code, "s1", newView());
+        ok(reads - before > 0, "B11 (" + tag + "): old sessions' cards are evicted past the cap", String(reads - before));
+        const lastSid = "s" + sessions, lastCodes = codesBy[sessions - 1], views = lastCodes.map(() => newView());
+        for (let i = 0; i < per; i++) block(s, lastCodes[i], lastSid, views[i]);
+        const built = views.reduce((a, v) => a + v.builds, 0);
+        for (let i = 0; i < per; i++) block(s, lastCodes[i], lastSid, views[i]);
+        ok(views.reduce((a, v) => a + v.builds, 0) === built, "B11 (" + tag + "): the active session keeps its cards cached", String(views.reduce((a, v) => a + v.builds, 0) - built));
+      } finally { LL.readStatements = real; }
+    }
   });
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);

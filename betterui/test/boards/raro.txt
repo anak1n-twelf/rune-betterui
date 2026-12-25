@@ -1,0 +1,10 @@
+hola
+card: 
+- item suelto
+blah blah blah blah blah blah: x
+row
+  foo -> bar
+  zone z: Zona
+    yes sí
+    no no
+text Texto libre | y más

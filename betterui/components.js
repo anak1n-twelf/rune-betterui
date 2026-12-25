@@ -17,21 +17,14 @@ const S = Object.freeze({
   caption: Object.freeze({ size: 11.5, color: "text-weak", lineHeight: 15, wrap: true }),
   eyebrow: Object.freeze({ size: 11, weight: "semibold", color: "text-weak", tracking: 0.6 }),
   label: Object.freeze({ size: 12, weight: "medium", color: "text-base" }),
-  mono: Object.freeze({ size: 12, color: "text-base", mono: true }),
   axis: Object.freeze({ size: 10.5, color: "text-weak", tabular: true, mono: true, noWrap: true }),
   big: Object.freeze({ size: 26, weight: "semibold", color: "text-strong", tabular: true, mono: true, lineHeight: 30 }),
   // Apple scale (SPEC-apple): verdict, metric figure, notes/sources and domain.
   verdictTitle: Object.freeze({ size: 16, weight: "semibold", color: "text-strong", wrap: true }),
-  noticeTitle: Object.freeze({ size: 16, weight: "semibold", color: "text-strong", wrap: true }),
   verdictBody: Object.freeze({ size: 13.5, color: "text-base", lineHeight: 20, wrap: true }),
-  noticeBody: Object.freeze({ size: 13.5, color: "text-base", lineHeight: 20, wrap: true }),
-  metric: Object.freeze({ size: 30, weight: "semibold", color: "text-strong", tabular: true, lineHeight: 34 }),
-  note: Object.freeze({ size: 12, color: "text-weak", wrap: true }),
-  source: Object.freeze({ size: 12, color: "text-weak", wrap: true }),
-  domain: Object.freeze({ size: 11, color: "text-weaker", mono: true }),
 });
 
-// Tones: what a model may write → the host's semantic tokens.
+// Tones: what a model may write → the host's semantic tokens. `fg` fills and draws, `ink` is for words.
 const TONE_ALIAS = {
   success: "success", done: "success", ok: "success", pass: "success", good: "success", positive: "success", green: "success", live: "success", complete: "success", completed: "success",
   warning: "warning", warn: "warning", pending: "warning", review: "warning", hold: "warning", amber: "warning", yellow: "warning", draft: "warning", todo: "warning", caution: "warning",
@@ -42,9 +35,9 @@ const TONE_ALIAS = {
 const TONES = {};
 for (const [k, fg, bg, icon] of [["success", "success", "successSoft", "circle-check"], ["warning", "warning", "warningSoft", "warning"],
   ["danger", "danger", "dangerSoft", "circle-exclamation"], ["info", "info", "infoSoft", "info"], ["accent", "primary", "primarySoft", "info"]]) {
-  Object.defineProperty(TONES, k, { enumerable: true, get: () => ({ fg: P[fg], bg: P[bg], icon }) });
+  Object.defineProperty(TONES, k, { enumerable: true, get: () => ({ fg: P[fg], ink: P[fg + "Ink"], bg: P[bg], icon }) });
 }
-Object.defineProperty(TONES, "neutral", { enumerable: true, get: () => ({ fg: "text-weak", bg: P.tile, icon: "info" }) });
+Object.defineProperty(TONES, "neutral", { enumerable: true, get: () => ({ fg: "text-weak", ink: "text-weak", bg: P.tile, icon: "info" }) });
 function toneOf(v, fallback) { return TONES[TONE_ALIAS[str(v).toLowerCase()] || fallback || "neutral"]; }
 function isTone(v) { return typeof v === "string" && TONE_ALIAS[v.toLowerCase()] !== undefined; }
 
@@ -213,7 +206,7 @@ function create(h) {
 
   function badgeNode(label, tone, key) {
     const tn = toneOf(tone, isTone(label) ? undefined : "neutral");
-    return ui.box({ key, radius: 999, px: 8, h: 20, fill: tn.bg, center: true }, [ui.text(str(label), { size: 11, weight: "medium", color: tn.fg === "text-weak" ? "text-base" : tn.fg, noWrap: true })]);
+    return ui.box({ key, radius: 999, px: 8, h: 20, fill: tn.bg, center: true }, [ui.text(str(label), { size: 11, weight: "medium", color: tn.fg === "text-weak" ? "text-base" : tn.ink, noWrap: true })]);
   }
 
   function avatar(name, key, size) {
@@ -240,10 +233,18 @@ function create(h) {
     ].filter(Boolean))));
   }
 
-  function chartImage(svg, w, hgt, key) {
+  // What a chart says, for somebody who can't see it: its title and its values.
+  function spoken(title, parts) {
+    const s = [title ? str(title) : t("chart")].concat(parts).filter(Boolean).join(". ");
+    return s.length > 400 ? s.slice(0, 399) + "…" : s;
+  }
+  const saidPairs = (items) => items.map((p) => p.label + " " + (typeof p.raw === "string" ? p.raw : L.fmtNumber(p.value))).join(", ");
+  const saidSeries = (d) => d.series.map((s) => (s.name ? s.name + ": " : "") + s.values.map((v, i) => ((d.labels[i] || "") + " " + L.fmtNumber(v)).trim()).join(", "));
+  const saidTrend = (values) => t("trend") + ": " + values.map((v) => L.fmtNumber(num(v))).join(", ");
+  function chartImage(svg, w, hgt, key, label) {
     const id = h.svg(svg);
     if (!id) return ui.box({ key, w: "full", aspect: w / hgt, radius: 8, fill: P.tile });
-    return ui.box({ key, w: "full", aspect: w / hgt }, [image({ key: key + ".img", image: id, w: "full", h: "full", fit: "contain", label: "chart" })]);
+    return ui.box({ key, w: "full", aspect: w / hgt }, [image({ key: key + ".img", image: id, w: "full", h: "full", fit: "contain", label: label || t("chart") })]);
   }
 
   function fmtAxis(v) {
@@ -265,14 +266,14 @@ function create(h) {
   }
 
   // The y axis (top and bottom values) beside the plot, the x labels under it, inset by the axis.
-  function plot(r, path, xl) {
+  function plot(r, path, xl, label) {
     const yAxis = ui.col({ key: path + ".y", w: 34, h: "full", justify: "between", align: "end" }, [
       text(fmtAxis(r.hi), S.axis, { key: path + ".y0", textAlign: "end" }),
       text(fmtAxis((r.hi + r.lo) / 2), S.axis, { key: path + ".ym", textAlign: "end" }),
       text(fmtAxis(r.lo), S.axis, { key: path + ".y1", textAlign: "end" }),
     ]);
     return col(path + ".p", 6, [
-      ui.row({ key: path + ".pr", gap: 8, w: "full", align: "stretch" }, [yAxis, ui.col({ key: path + ".c", grow: 1, w: 0, shrink: true }, [chartImage(r.svg, r.w, r.h, path + ".svg")])]),
+      ui.row({ key: path + ".pr", gap: 8, w: "full", align: "stretch" }, [yAxis, ui.col({ key: path + ".c", grow: 1, w: 0, shrink: true }, [chartImage(r.svg, r.w, r.h, path + ".svg", label)])]),
       xl ? ui.row({ key: path + ".xr", w: "full", pl: 42 }, [xl]) : null,
     ].filter(Boolean));
   }
@@ -304,7 +305,7 @@ function create(h) {
     const kids = [];
     if (hasTitle) kids.push(text(a[0], S.heading, { key: path + ".t" }));
     if (d.series.length > 1 || d.series[0].name) kids.push(legend(d.series.map((s, i) => ({ label: s.name || "Series " + (i + 1), color: s.token })), path + ".lg"));
-    kids.push(plot(r, path, xLabels(d.labels, path + ".x", false)));
+    kids.push(plot(r, path, xLabels(d.labels, path + ".x", false), spoken(hasTitle ? a[0] : "", saidSeries(d))));
     return col(path, 10, kids);
   }
 
@@ -319,7 +320,7 @@ function create(h) {
     const kids = [];
     if (hasTitle) kids.push(text(a[0], S.heading, { key: path + ".t" }));
     if (d.series.length > 1) kids.push(legend(d.series.map((s, i) => ({ label: s.name || "Series " + (i + 1), color: s.token })), path + ".lg"));
-    kids.push(plot(r, path, xLabels(d.labels, path + ".x", true)));
+    kids.push(plot(r, path, xLabels(d.labels, path + ".x", true), spoken(hasTitle ? a[0] : "", saidSeries(d))));
     return col(path, 10, kids);
   }
 
@@ -333,7 +334,7 @@ function create(h) {
     const svg = charts.donut({ items, track: h.color(P.track) });
     const id = h.svg(svg);
     const ring = ui.box({ key: path + ".r", w: 132, h: 132 }, [
-      id ? image({ key: path + ".img", image: id, w: 132, h: 132, fit: "contain", label: "chart" }) : null,
+      id ? image({ key: path + ".img", image: id, w: 132, h: 132, fit: "contain", label: spoken(hasTitle ? a[0] : "", [saidPairs(items)]) }) : null,
       ui.col({ key: path + ".m", w: 132, h: 132, center: true, gap: 0, pin: { left: 0, top: 0 } }, [
         ui.text(center !== undefined && center !== null ? str(unbind(center)) : group(total), { size: 20, weight: "semibold", color: "text-strong", tabular: true, mono: true }),
         ui.text(center !== undefined && center !== null ? "" : t("total"), S.caption),
@@ -363,7 +364,7 @@ function create(h) {
     const kids = [];
     if (hasTitle) kids.push(text(a[0], S.heading, { key: path + ".t" }));
     if (d.series.length > 1 || d.series[0].name) kids.push(legend(d.series.map((s, i) => ({ label: s.name || "Series " + (i + 1), color: s.token })), path + ".lg"));
-    kids.push(plot(r, path, xLabels(d.labels, path + ".x", true)));
+    kids.push(plot(r, path, xLabels(d.labels, path + ".x", true), spoken(hasTitle ? a[0] : "", saidSeries(d))));
     return col(path, 10, kids);
   }
 
@@ -405,7 +406,7 @@ function create(h) {
       text(fmtAxis((r.loX + r.hiX) / 2), S.axis, { key: path + ".xm" }),
       text(fmtAxis(r.hiX), S.axis, { key: path + ".x1" }),
     ]);
-    kids.push(plot(r, path, xl));
+    kids.push(plot(r, path, xl, spoken(hasTitle ? a[0] : "", series.map((s) => (s.name ? s.name + ": " : "") + s.points.map((p) => "(" + p.map(L.fmtNumber).join(", ") + ")").join(" ")))));
     return col(path, 10, kids);
   }
 
@@ -432,7 +433,7 @@ function create(h) {
     ]));
     const kids = [];
     if (hasTitle) kids.push(text(a[0], S.heading, { key: path + ".t" }));
-    kids.push(chartImage(r.svg, r.w, r.h, path + ".svg"));
+    kids.push(chartImage(r.svg, r.w, r.h, path + ".svg", spoken(hasTitle ? a[0] : "", [saidPairs(items)])));
     kids.push(col(path + ".rows", 6, rows));
     return col(path, 10, kids);
   }
@@ -485,7 +486,7 @@ function create(h) {
       rowLabels.map((l, i) => text(l, S.axis, { key: path + ".r" + i, textAlign: "end", truncate: true })));
     kids.push(ui.row({ key: path + ".mr", w: "full", gap: 8, align: "stretch" }, [
       yLabels,
-      ui.col({ key: path + ".c", grow: 1, w: 0, shrink: true }, [chartImage(r.svg, r.w, r.h, path + ".svg")]),
+      ui.col({ key: path + ".c", grow: 1, w: 0, shrink: true }, [chartImage(r.svg, r.w, r.h, path + ".svg", spoken(hasTitle ? a[0] : "", rowLabels.map((l, i) => l + ": " + colLabels.map((c, j) => (matrix[i][j] === undefined || matrix[i][j] === null ? "" : c + " " + L.fmtNumber(matrix[i][j]))).filter(Boolean).join(", "))))]),
     ]));
     kids.push(ui.row({ key: path + ".lg", w: "full", pl: inset, justify: "between" }, [
       text(fmtAxis(r.lo), S.caption, { key: path + ".l0" }),
@@ -711,7 +712,7 @@ function create(h) {
     return (ctxPaths || []).some((p) => !!loc(p, "submitTry"));
   }
   function errNode(msg, key) {
-    return msg ? text(msg, { size: 11, color: P.danger, lineHeight: 14 }, { key }) : null;
+    return msg ? text(msg, { size: 11, color: P.dangerInk, lineHeight: 14 }, { key }) : null;
   }
   function optionOf(x) {
     const v = unbind(x);
@@ -976,8 +977,8 @@ function create(h) {
     const ok = /^https?:\/\//i.test(url);
     const host = ok ? url.replace(/^https?:\/\//i, "").split("/")[0] : "";
     return ui.row({ key: path, gap: 6, align: "center", px: 8, h: 26, radius: 8, fill: P.tile, hover: P.hover, focusable: true, role: "button",
-      help: ok ? url : undefined, onPress: () => { if (ok) h.copy(url); else h.reply(h.block, label, label); } }, [
-      ui.icon(ok ? "link" : "arrow-up-right", { size: 12, color: P.primaryInk }),
+      help: url, onPress: () => h.copy(url) }, [
+      ui.icon(ok ? "link" : "copy", { size: 12, color: P.primaryInk }),
       ui.text(label, { size: 12.5, color: P.primaryInk, weight: "medium", noWrap: true }),
       host && host !== label ? ui.text(host, { size: 11.5, color: "text-weaker", noWrap: true }) : null,
     ].filter(Boolean));
@@ -1065,9 +1066,9 @@ function create(h) {
       const v = unbind(x);
       const ar = isTable(v) && v.comp ? v.args.map(unbind) : Array.isArray(v) ? v : [str(v)];
       const done = cur >= 0 && i < cur, now = i === cur;
-      const dot = done ? ui.box({ key: path + ".n" + i, w: 22, h: 22, radius: 11, fill: P.primary, center: true }, [ui.icon("check-small", { size: 14, color: P.onPrimary })])
+      const dot = done ? ui.box({ key: path + ".n" + i, w: 22, h: 22, radius: 11, fill: P.solid, center: true }, [ui.icon("check-small", { size: 14, color: P.onPrimary })])
         : ui.box({ key: path + ".n" + i, w: 22, h: 22, radius: 11, fill: now ? P.primarySoft : P.tile, border: now ? P.primary : undefined, borderWidth: now ? 1.5 : undefined, center: true },
-          [ui.text(String(i + 1), { size: 11, weight: "semibold", color: now ? P.primary : "text-weak", tabular: true, mono: true })]);
+          [ui.text(String(i + 1), { size: 11, weight: "semibold", color: now ? P.primaryInk : "text-weak", tabular: true, mono: true })]);
       const last = i === items.length - 1;
       return ui.row({ key: path + "." + i, gap: 12, w: "full", align: "stretch" }, [
         ui.col({ key: path + ".g" + i, align: "center", w: 22 }, [dot, last ? null : ui.col({ key: path + ".lw" + i, grow: 1, minH: 20, w: "full", align: "center", py: 4 }, [ui.box({ key: path + ".l" + i, w: 2, grow: 1, fill: done ? P.primary : P.line, radius: 1 })])].filter(Boolean)),
@@ -1080,15 +1081,22 @@ function create(h) {
   };
 
   // Data --------------------------------------------------------------------
-  function deltaChip(d, key, invert) {
+  // A rise is good news unless the card says otherwise (`good`: "down", "up" or "none"). For things
+  // one would rather have less of, and without a word from the card, the colour takes no side.
+  const LESS = /\b(costs?|costes?|costos?|gastos?|expenses?|spend(ing)?|prices?|precios?|errors?|errores|fail(ures?|ed)|fallos?|bugs?|latenc(y|ia)|churn|bajas|deuda|debt|p[eé]rdidas?|loss(es)?|tiempo|time|espera|wait|riesgos?|risks?|consumo|usage|uso|cpu|ram|memoria|memory)\b/i;
+  function goodOf(opts, label) {
+    const g = str(opts && opts.good).toLowerCase();
+    return g === "down" || g === "up" || g === "none" ? g : LESS.test(str(label)) ? "none" : "up";
+  }
+  function deltaChip(d, key, goodWhen) {
     const s = str(d).trim();
     if (!s) return null;
     const neg = /^[-−▼↓]/.test(s) || (typeof d === "number" && d < 0);
     const pos = /^[+▲↑]/.test(s) || (typeof d === "number" && d > 0);
-    const good = invert ? neg : pos, bad = invert ? pos : neg;
+    const good = goodWhen === "none" ? false : goodWhen === "down" ? neg : pos, bad = goodWhen === "none" ? false : goodWhen === "down" ? pos : neg;
     const tn = good ? TONES.success : bad ? TONES.danger : TONES.neutral;
     const label = typeof d === "number" ? (d > 0 ? "+" : "") + L.fmtNumber(d) + "%" : s.replace(/^-/, "−");
-    return ui.text(label, { key, size: 12, weight: "semibold", color: tn.fg, tabular: true });
+    return ui.text(label, { key, size: 12, weight: "semibold", color: tn.ink, tabular: true });
   }
   function metricText(v) {
     return typeof v === "number" && Math.abs(v) >= 1000 ? group(v) : str(v);
@@ -1105,22 +1113,28 @@ function create(h) {
     const sz = metricSize(s, per || 0);
     return ui.metric(Object.assign({ key, value: n, text: s }, style || { size: sz.size, weight: "semibold", color: "text-strong", tabular: true, lineHeight: sz.lineHeight }));
   }
+  // Whether a trend goes the wrong way.
+  function falls(trend, good) {
+    const by = num(trend[trend.length - 1]) - num(trend[0]);
+    return good === "none" ? false : good === "down" ? by > 0 : by < 0;
+  }
   function metricItem(a, path, per) {
-    const ar = a.map(unbind);
+    const isOpts = (v) => isTable(v) && !Array.isArray(v) && !v.comp && !v.action;
+    const opts = a.map(unbind).find(isOpts) || {}, ar = a.map(unbind).filter((v) => !isOpts(v)), good = goodOf(opts, ar[0]);
     const delta = ar[2];
     const trend = Array.isArray(ar[3]) ? ar[3] : Array.isArray(ar[2]) ? ar[2] : null;
     const note = typeof ar[3] === "string" ? ar[3] : null;
     const valueRow = [metricValue(ar[1], path + ".v", null, per)];
-    if (delta !== undefined && delta !== null && !Array.isArray(delta)) valueRow.push(deltaChip(delta, path + ".d"));
+    if (delta !== undefined && delta !== null && !Array.isArray(delta)) valueRow.push(deltaChip(delta, path + ".d", good));
     const kids = [
       text(ar[0], S.eyebrow, { key: path + ".l", wrap: true, shrink: true }),
       ui.row({ key: path + ".r", gap: 8, align: "center", wrap: true, w: "full" }, valueRow.filter(Boolean)),
     ];
     if (note) kids.push(text(note, S.caption, { key: path + ".n", wrap: true, shrink: true }));
     if (trend && trend.length > 1) {
-      const svg = charts.sparkline({ values: trend.map(num), color: h.color(num(trend[trend.length - 1]) >= num(trend[0]) ? P.primary : P.danger), bg: P.chartBg });
+      const svg = charts.sparkline({ values: trend.map(num), color: h.color(falls(trend, good) ? P.danger : P.primary), bg: P.chartBg });
       const id = h.svg(svg);
-      if (id) kids.push(image({ key: path + ".sp", image: id, w: 120, h: 36, fit: "contain", label: "trend" }));
+      if (id) kids.push(image({ key: path + ".sp", image: id, w: 120, h: 36, fit: "contain", label: saidTrend(trend) }));
     }
     return ui.col({ key: path, gap: 4, grow: 1, shrink: true, minW: 0 }, kids);
   }
@@ -1204,7 +1218,7 @@ function create(h) {
     const id = h.svg(charts.gauge({ value: pct / 100, color: h.color(tn.fg === "text-weak" ? P.primary : tn.fg), track: h.color(P.track) }));
     return ui.col({ key: path, gap: 2, align: "center" }, [
       ui.box({ key: path + ".b", w: 160, h: 120 }, [
-        id ? image({ key: path + ".img", image: id, w: 160, h: 120, fit: "contain", label: label || "gauge" }) : null,
+        id ? image({ key: path + ".img", image: id, w: 160, h: 120, fit: "contain", label: (label ? label + " " : "") + Math.round(pct) + "%" }) : null,
         ui.col({ key: path + ".m", w: 160, h: 120, center: true, pt: 14 }, [
           ui.text(val !== undefined && val !== null && !isTone(val) ? str(val) : Math.round(pct) + "%", { size: 24, weight: "semibold", color: "text-strong", tabular: true, mono: true }),
         ]),
@@ -1248,7 +1262,7 @@ function create(h) {
     const vals = listOf(unbind(a[0])).map(num);
     if (vals.length < 2) return null;
     const id = h.svg(charts.sparkline({ values: vals, color: h.color(toneOf(unbind(a[1]), "accent").fg === "text-weak" ? P.primary : toneOf(unbind(a[1]), "accent").fg), bg: P.chartBg }));
-    return id ? image({ key: path, image: id, w: 120, h: 36, fit: "contain", label: "trend" }) : null;
+    return id ? image({ key: path, image: id, w: 120, h: 36, fit: "contain", label: saidTrend(vals) }) : null;
   };
 
   // Table shell: one opaque surface, so a table reads the same over any wallpaper. A table with few columns fills the card (no scroll container, so rows stretch to the
@@ -1336,21 +1350,20 @@ function create(h) {
   C.Comparison = (a, path) => C.KeyValue([pairsOf(unbind(a[0])).map((p) => [p.label, p.raw !== undefined && p.raw !== null ? p.raw : p.value])], path);
 
   // Actions and forms ---------------------------------------------------------
-  const VARIANTS = { primary: "primary", secondary: "neutral", neutral: "neutral", ghost: "ghost", outline: "outline", danger: "danger", destructive: "danger", contrast: "contrast", submit: "submit" };
   // Our own buttons: a solid accent for the main action (a gradient in themes that set primary2), glass for the rest.
   function button(key, label, opts) {
     const o = opts || {};
     const v = o.variant || "secondary";
     const primary = v === "primary" || o.active;
     const danger = v === "danger";
-    const ink = primary ? P.onPrimary : danger ? P.danger : "text-strong";
+    const ink = primary ? P.onPrimary : danger ? P.dangerInk : "text-strong";
     const ic = o.icon ? iconName(o.icon) : null;
     const fr = {
       key, direction: "row", gap: 6, align: "center", justify: "center", h: o.small ? 28 : 34, px: o.small ? 10 : 14, radius: o.small ? 8 : 10,
       role: "button", focusable: !o.disabled, disabled: !!o.disabled, opacity: o.disabled && !o.active ? 0.45 : 1,
       pressScale: 0.97, hoverTransition: 0.12, onPress: o.disabled && !o.keepPress ? undefined : o.onPress,
     };
-    if (primary) { if (P.primary2 === P.primary) fr.fill = P.primary; else { fr.gradient = [P.primary, P.primary2]; fr.angle = 90; fr.shadow = "raised"; } }
+    if (primary) { if (P.primary2 === P.primary) fr.fill = P.solid; else { fr.gradient = [P.solid, P.solid2]; fr.angle = 90; fr.shadow = "raised"; } }
     else if (danger) { fr.fill = P.dangerSoft; fr.hover = P.dangerSoft; }
     else if (v === "ghost") { fr.hover = P.hover; fr.press = P.press; }
     else { fr.fill = P.tile; fr.border = P.line; fr.hover = P.hover; fr.press = P.press; }
@@ -1649,7 +1662,7 @@ function create(h) {
   }
   function tick(key, on, round) {
     return ui.box({ key, w: 18, h: 18, radius: round ? 9 : 5, center: true, mt: 1,
-      fill: on && !round ? P.primary : undefined, border: on ? P.primary : P.lineStrong, borderWidth: 1.5 }, [
+      fill: on && !round ? P.solid : undefined, border: on ? P.primary : P.lineStrong, borderWidth: 1.5 }, [
       on ? (round ? ui.box({ key: key + ".d", w: 8, h: 8, radius: 4, fill: P.primary }) : ui.icon("check-small", { size: 14, color: P.onPrimary })) : null,
     ].filter(Boolean));
   }
@@ -1921,9 +1934,9 @@ function create(h) {
     const headerSteps = ui.row({ key: path + ".steps", gap: 8, align: "center", wrap: true, w: "full" }, steps.map((s, si) => {
       const done = si < idx, now = si === idx;
       const dot = done
-        ? ui.box({ key: path + ".n" + si, w: 22, h: 22, radius: 11, fill: P.primary, center: true }, [ui.icon("check-small", { size: 14, color: P.onPrimary })])
+        ? ui.box({ key: path + ".n" + si, w: 22, h: 22, radius: 11, fill: P.solid, center: true }, [ui.icon("check-small", { size: 14, color: P.onPrimary })])
         : ui.box({ key: path + ".n" + si, w: 22, h: 22, radius: 11, fill: now ? P.primarySoft : P.tile, border: now ? P.primary : undefined, borderWidth: now ? 1.5 : undefined, center: true },
-          [ui.text(String(si + 1), { size: 11, weight: "semibold", color: now ? P.primary : "text-weak", tabular: true, mono: true })]);
+          [ui.text(String(si + 1), { size: 11, weight: "semibold", color: now ? P.primaryInk : "text-weak", tabular: true, mono: true })]);
       return ui.row({ key: path + ".st" + si, gap: 6, align: "center" }, [
         dot,
         ui.text(s.title, { size: 12.5, weight: now ? "semibold" : "medium", color: done ? "text-weak" : "text-strong", noWrap: true }),
@@ -2081,16 +2094,16 @@ function create(h) {
     });
   }
   function w5RichStyle(seg, word) {
-    const low = str(word).trim().toLowerCase();
+    const own = str(word).trim(), low = own.toLowerCase();
     if (!low) return;
-    if (w5Url(low) || /^www\./i.test(low)) { seg.href = low; seg.color = P.primaryInk; seg.underline = true; }
+    if (w5Url(low) || /^www\./i.test(low)) { seg.href = own; seg.color = P.primaryInk; seg.underline = true; }
     else if (low === "strong" || low === "bold" || low === "negrita") seg.bold = true;
     else if (low === "em" || low === "italic" || low === "cursiva") seg.italic = true;
     else if (low === "code" || low === "mono" || low === "codigo" || low === "código") seg.mono = true;
     else if (low === "link" || low === "enlace" || low === "url") { seg.color = P.primaryInk; seg.underline = true; }
     else if (low === "strike" || low === "tachado") seg.strike = true;
     else if (low === "small" || low === "pequeno" || low === "pequeño") seg.size = 11.5;
-    else if (isTone(low)) seg.color = toneOf(low, "neutral").fg;
+    else if (isTone(low)) seg.color = toneOf(low, "neutral").ink;
     else if (/^\d+(\.\d+)?$/.test(low)) { const n = num(low); if (n >= 6 && n <= 72) seg.size = n; }
   }
   function w5WeatherIcon(state) {
@@ -2123,8 +2136,8 @@ function create(h) {
       if (!t) t = host || url;
       const fr = {
         key: path + ".r" + i, direction: "row", w: "full", gap: 8, align: "center", px: inPane ? 2 : 8, py: 9,
-        hover: P.hover, press: P.press, hoverGroup: true, focusable: true, role: "button", pressScale: 0.99, help: ok ? url : undefined,
-        onPress: () => { if (ok) h.copy(url); else if (t) h.reply(h.block, t, t); },
+        hover: P.hover, press: P.press, hoverGroup: true, focusable: true, role: "button", pressScale: 0.99, help: url || undefined,
+        onPress: () => h.copy(url || t),
       };
       if (i > 0) { fr.borderSides = [1, 0, 0, 0]; fr.border = P.line; }
       return ui.frame(fr, [
@@ -2164,7 +2177,7 @@ function create(h) {
         if (v.italic || v.em) seg.italic = true;
         if (v.mono || v.code) seg.mono = true;
         if (v.href || v.url) { seg.href = str(v.href || v.url); seg.color = P.primaryInk; seg.underline = true; }
-        if (v.color) seg.color = isTone(v.color) ? toneOf(v.color, "neutral").fg : str(v.color);
+        if (v.color) seg.color = isTone(v.color) ? toneOf(v.color, "neutral").ink : str(v.color);
         if (v.size) { const n = num(v.size); if (n >= 6 && n <= 72) seg.size = n; }
         w5RichStyle(seg, v.style || v.kind || "");
         return seg;
@@ -2474,7 +2487,7 @@ function create(h) {
     let symbol = str(symArg), sub = "";
     if (Array.isArray(symArg)) { symbol = str(symArg[0]); sub = str(symArg[1] || ""); }
     else if (isTable(symArg) && !symArg.comp) { symbol = str(symArg.symbol || symArg.name || ""); sub = str(symArg.title || symArg.label || ""); }
-    const opts = w5Opts(a, 4);
+    const opts = w5Opts(a, 4), good = goodOf(opts, symbol);
     if (!sub && opts.name) sub = str(opts.name);
     const priceRaw = unbind(a[1]);
     const price = typeof priceRaw === "number" ? group(priceRaw) : str(priceRaw);
@@ -2484,15 +2497,14 @@ function create(h) {
     if (symbol) words.push(text(symbol, { size: 11, weight: "medium", color: "text-weak", tracking: 0.2, noWrap: true }, { key: path + ".s" }));
     const valueRow = [];
     if (price) valueRow.push(metricValue(priceRaw !== undefined && priceRaw !== null && priceRaw !== "" ? priceRaw : price, path + ".v", { size: 20, weight: "semibold", color: "text-strong" }));
-    const chip = deltaChip(unbind(a[2]), path + ".d");
+    const chip = deltaChip(unbind(a[2]), path + ".d", good);
     if (chip) valueRow.push(chip);
     words.push(ui.row({ key: path + ".vr", gap: 8, align: "center", wrap: true }, valueRow.filter(Boolean)));
     if (sub) words.push(text(sub, S.caption, { key: path + ".sub", truncate: true }));
     const kids = [ui.col({ key: path + ".w", gap: 2, grow: 1, shrink: true }, words)];
     if (trend && trend.length > 1) {
-      const up = trend[trend.length - 1] >= trend[0];
-      const id = h.svg(charts.sparkline({ values: trend, color: h.color(up ? P.primary : P.danger) }));
-      if (id) kids.push(image({ key: path + ".sp", image: id, w: 110, h: 34, fit: "contain", label: "trend" }));
+      const id = h.svg(charts.sparkline({ values: trend, color: h.color(falls(trend, good) ? P.danger : P.primary) }));
+      if (id) kids.push(image({ key: path + ".sp", image: id, w: 110, h: 34, fit: "contain", label: saidTrend(trend) }));
     }
     return ui.frame(shell({ key: path, w: "full", direction: "row", gap: 12, align: "center", radius: 14, border: P.line, fill: P.panel, px: 14, py: 12 }), kids);
   };
@@ -2626,4 +2638,4 @@ function create(h) {
   return { comp, draw, node, C, S, TONES, iconName, ICONS };
 }
 
-module.exports = { create, pairsOf, seriesOf, toneOf, iconName };
+module.exports = { create, pairsOf, seriesOf, toneOf, isTone, iconName };

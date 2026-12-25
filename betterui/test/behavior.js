@@ -432,7 +432,7 @@ const has = (tree, s) => textOf(tree).includes(s);
     const list = [{ id: "a1", role: "assistant", text: '<!--betterui\nroot = Card("Frio", [])\n-->' }, { id: "u1", role: "user", text: "hola" }];
     let up = false;
     const s = loadPlugin({ resource: (url, v) => { versions.push(v); return up ? { status: "ready", json: list } : { status: "error" }; } });
-    const footer = s.reg.slots[0];
+    const footer = s.reg.slots.find((x) => x.id === "betterui-footer");
     ok(footer.render({}, { sessionId: "s1", messageId: "a1" }) === null, "no card while the server is down");
     up = true;
     s.connected.Fire(true);

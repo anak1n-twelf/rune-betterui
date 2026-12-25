@@ -1,5 +1,54 @@
 # Changelog
 
+## 0.9.0 - 2026-12-25
+
+- **The board.** Ask for a drawing and the agent makes it in coloured chalk over the composer: black board on dark themes,
+  white board with charcoal on light ones. The title is written while the agent is still working out the rest.
+- It is **off by default**: turn it on in Settings › BetterUI, or with *See it on the board* under a reply that has a
+  drawing. That button also brings back older drawings. The chalk's speed is yours to set.
+- **The agent uses it on its own.** While the board is on, BetterUI adds a short note (about 1.7 KB) to the instructions of
+  each chat, so asking for a drawing or for how something works is enough. The note is removed from a chat when you open it
+  with the board off. The full guide is a second skill, `skill/betterui-board/`.
+- **New permission: `embeds`.** The board is drawn in a page of its own, which loads nothing from the network. While the
+  board is off no page is opened.
+
+- **Reactions.** When there is nothing left to say, the agent may answer like a person: with one animated
+  emoji. Off by default; in Settings › BetterUI you turn it on and set how often (10% and 40% to start).
+  An "ok" to something the agent asked is still an approval. On phones it is a plain emoji. The model's own emojis are left alone.
+- **The animated emojis come with the plugin.** Twelve of them, 1.4 MB in all, read from your disk: they show at once and without a
+  connection, and nothing is asked of Google. Other emojis in older chats stand still.
+- **A reaction only when nothing is expected back.** If a person would answer, the agent answers, and the first message of a chat
+  always gets words.
+- **Only the agent draws.** The board no longer shows the example of its own instructions when a chat gets them.
+- **Exact odds, fewer tokens.** With the small server plugin in `server/` (copy it to `~/.config/opencode/plugins/betterui-reactions`)
+  the dice are thrown for each short message, outside the model. The rules are in the chat once and each short message carries only a
+  mark of a few words.
+- **Memes from the internet.** Off by default. With your own free GIPHY key, some reactions are a GIF for the moment, in four
+  moods you can turn off: laughs, drama, wins and all good. Ask for one ("show me a meme") and it always comes. New permissions: `network` and `secrets`.
+- **Save a drawing.** The save icon on the board, the same as on a card, keeps it in the Saved panel, and *Open* draws it again in any chat.
+- **No cards or drawings on the phone.** Both skills and the board note now say so, and to check it again right before the
+  final reply: after a long run of tools the model forgot where the message came from. The server half also tells the model.
+- **Copy as text.** The copy button under a card gives its content as Markdown. *Copy program* is beside it.
+- **A smaller skill.** The main skill is about a third of its old size; the less common components moved to `CATALOG.md`.
+- **Good and bad news.** `Metric` and `Ticker` take `{good: "down"}` for costs, errors or waiting, where a rise is bad. Labels like
+  "Cost" with no such word are neutral instead of green.
+- **Easier to read and to hear.** Words and buttons reach 4.5:1 contrast in every style, charts and drawings describe their
+  content to screen readers, and the board follows reduced motion.
+
+**Fixed**
+
+- A bracket or quote left open no longer swallows the rest of the card: the rest is drawn, and a notice names the line and can ask the
+  agent to fix it. `-->` inside a quoted text no longer cuts the program.
+- One press sends one message at most. An action that named itself could send thousands.
+- A source or link that is not a web address is copied, never sent to the chat. Addresses in `Rich` keep their capitals.
+- The Saved panel refuses a card past 60 instead of dropping the oldest.
+- A board that fails to open says so and tries again, instead of loading forever. Chats the server refused are tried again later.
+- On the board, the labels of a matrix's upright axis are written along it instead of across it, and the number of an arrow no
+  longer hides its tip.
+- A long answer from a card shows whole in the chat, not cut at 120 characters.
+- Chats with more than 160 cards no longer rebuild every card on each redraw, and the cards of the open chat are never dropped.
+- Past that limit, only cards of other chats are dropped, oldest first, and what you had typed in them is saved before.
+
 ## 0.8.0 - 2026-12-22
 
 **Private and safe**

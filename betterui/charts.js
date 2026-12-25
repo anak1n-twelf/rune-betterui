@@ -62,7 +62,6 @@ function lineChart(opts) {
   const x = (i) => n === 1 ? W / 2 : padX + (W - padX * 2) * i / (n - 1);
   const y = (v) => padT + (H - padT - padB) * (1 - (v - b.lo) / (b.hi - b.lo));
   let defs = "", body = "";
-  // grid: four hairlines, the baseline solid
   for (let g = 0; g <= 2; g++) {
     const gy = f(padT + (H - padT - padB) * g / 2);
     body += '<line x1="0" x2="' + W + '" y1="' + gy + '" y2="' + gy + '" ' + paint("stroke", opts.grid, g === 2 ? 1 : 0.7) +
@@ -133,7 +132,6 @@ function arcPath(cx, cy, r, a0, a1) {
   return "M" + f(p0[0]) + " " + f(p0[1]) + " A" + r + " " + r + " 0 " + large + " 1 " + f(p1[0]) + " " + f(p1[1]);
 }
 
-// A ring of segments with round caps and small gaps between them.
 function donut(opts) {
   const S = 200, cx = 100, cy = 100, sw = opts.thickness || 22, r = 100 - sw / 2 - 2;
   const total = opts.items.reduce((s, it) => s + Math.max(0, it.value), 0);

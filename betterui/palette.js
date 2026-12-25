@@ -120,12 +120,35 @@ for (const name of Object.keys(THEMES)) {
   t.panel = t.chartBg; t.panelLine = t.line; t.photo = false; t.quiet = "text-weak";
 }
 
+// ---- readable words. A style's colours are chosen to look good as fills; words need 4.5:1 with what is under
+// them. `solid` is the primary as a button's fill, `…Ink` a colour as words: the style's own when it already
+// reads, else the nearest step towards black or white that does.
+const NEED = 4.5;
+function light(hex) {
+  const c = [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); });
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrast(x, y) { const a1 = light(x), b1 = light(y); return (Math.max(a1, b1) + 0.05) / (Math.min(a1, b1) + 0.05); }
+function towards(hex, up, k) { return "#" + [1, 3, 5].map((i) => { const v = parseInt(hex.slice(i, i + 2), 16); return Math.round(v + ((up ? 255 : 0) - v) * k).toString(16).padStart(2, "0"); }).join(""); }
+function readable(hex, against, up) {
+  for (let k = 0; k <= 1; k += 0.02) { const c = k ? towards(hex, up, k) : hex; if (against.every((b) => contrast(c, b) >= NEED)) return c; }
+  return up ? "#ffffff" : "#000000";
+}
+
 // Lays a see-through colour (#rrggbbaa) on an opaque one.
 function flatten(top, under) {
   if (top.length < 9) return top;
   const n = (c, i) => parseInt(c.slice(i, i + 2), 16);
   const k = n(top, 7) / 255;
   return "#" + [1, 3, 5].map((i) => Math.round(n(top, i) * k + n(under, i) * (1 - k)).toString(16).padStart(2, "0")).join("");
+}
+for (const t of Object.values(THEMES)) {
+  const under = [t.chartBg, t.dark ? "#1c1c1e" : "#ffffff"], lighter = light(t.onPrimary) < 0.18;
+  t.solid = readable(t.primary, [t.onPrimary], lighter);
+  t.solid2 = readable(t.primary2, [t.onPrimary], lighter);
+  t.avatars = t.avatars.map((c) => readable(c, [t.avatarInk], light(t.avatarInk) < 0.18));
+  for (const [k, from] of [["success"], ["warning"], ["danger"], ["info"], ["primary", t.primaryInk]])
+    t[k + "Ink"] = readable(from || t[k], under.concat(under.map((b) => flatten(t[k + "Soft"], b))), t.dark);
 }
 // The same style over a photo wallpaper (Minimal Pond's theme). That plugin's window shader adds the
 // photo to every colour close to the app's own greys, so a white tint washes out there: tiles become
@@ -178,4 +201,4 @@ function stylesFor(dark) {
   return Object.keys(THEMES).filter((k) => THEMES[k].dark === !!dark);
 }
 
-module.exports = { P, use, useStyle, stylesFor, alpha: a, DARK, LIGHT, THEMES, withTheme };
+module.exports = { P, use, useStyle, stylesFor, alpha: a, DARK, LIGHT, THEMES, withTheme, contrast, flatten };

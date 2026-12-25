@@ -1,0 +1,7 @@
+title Qué hago primero
+matrix: poco esfuerzo > mucho esfuerzo | poco valor > mucho valor
+  dot 20 80 lime big: Caché
+  dot 75 85 blue: Reescribir
+  dot 80 20 red bug: Migrar
+  dot 25 25: Colores
+key Lo barato y valioso primero

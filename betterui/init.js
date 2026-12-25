@@ -11,17 +11,24 @@
 //   pick = Choice("What next?", [Option("Find cheaper flights", "Same dates, ±1 day", "globe"), "Book the hotel"])
 //
 // Nothing from the model runs as code: the language has no loops, functions or host access, and
-// anything that does not parse or is not in the catalog is left out while the rest still renders.
+// anything that does not parse or is not in the catalog is left out while the rest still renders, with
+// a line under the card that says a part is missing.
 
 const plugin = require("@opencode/plugin");
 const ui = require("@opencode/ui");
 const L = require("./lang");
 const Components = require("./components");
 const Palette = require("./palette");
+const Board = require("./board");
+const Reactions = require("./reactions");
+const Memes = require("./memes");
+const { toMarkdown } = require("./markdown");
 
 const MAX_BLOCKS = 160;
 const MAX_SAVED = 60;
 const MAX_SVGS = 240;
+// What one press may do: a program can name an action inside itself or double it line by line.
+const MAX_ACTIONS = 50;
 
 module.exports = plugin.defineWindow((ctx) => {
   const svc = (name) => { try { return ctx.GetService(name); } catch (e) { return null; } };
@@ -40,7 +47,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Sessions = svc("Sessions");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.8.0", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.9.0", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   const blocks = new Map();
@@ -266,7 +273,7 @@ module.exports = plugin.defineWindow((ctx) => {
   function touch(block) { block.rev++; bump(); }
   function t(key, vars) {
     try { if (I18n) { const s = I18n.T(key, vars || {}); if (s && s !== key) return s; } } catch (e) { }
-    const en = { sent: "Sent: {{text}}", change: "Change", choose: "Choose…", total: "total", ofTotal: "{{done}} of {{total}}", building: "Building view…", copied: "Copied", sendFailed: "Couldn't send the reply", reset: "Reset", send: "Send", next: "Next", previous: "Previous", search: "Search…", noResults: "No results", noData: "No data", errRequired: "This field is required.", errEmail: "Enter a valid email.", errUrl: "Enter a valid URL.", errNumber: "Enter a valid number.", errHhmm: "Use the HH:MM format.", errMinLen: "At least {{n}} characters.", errMaxLen: "At most {{n}} characters.", errMin: "At least {{n}}.", errMax: "At most {{n}}.", styleDefault: "Apple (default)", styleDarkTitle: "Style in dark mode", styleDarkDesc: "Colors of BetterUI cards while the app is dark.", styleLightTitle: "Style in light mode", styleLightDesc: "Colors of BetterUI cards while the app is light.", styleGallery: "Styles", styleGalleryDesc: "Each style on its own background. Click one to use it in its mode.", stylePageDesc: "How BetterUI cards look in the chat", copy: "Copy", copyCsv: "Copy CSV", expand: "Expand", pin: "Pin", unpin: "Unpin", copyProgram: "Copy program", savedTitle: "Saved", savedPanelTitle: "BetterUI", savedDesc: "BetterUI cards you pinned, in any chat.", savedEmpty: "No saved cards yet. Pin one from its card.", savedUntitled: "Untitled card", pinned: "Pinned", unpinned: "Unpinned", delete: "Delete", deleted: "Deleted", open: "Open", close: "Close", importTitle: "Import program", importDesc: "Paste a BetterUI program (comment or ui fence) to preview and save it.", importSave: "Save", importInvalid: "That program doesn't look valid.", copyFailed: "Couldn't copy to the clipboard", unavailable: "Not available here", savedCommand: "Open saved cards", importCommand: "Import a BetterUI program", preview: "Preview", scrollHint: "Scroll for more", minPickOne: "Choose at least {{n}} option.", minPick: "Choose at least {{n}} options.", columnN: "Column {{n}}", changes: "Changes", before: "Before", after: "After", rowsCount: "{{shown}} of {{total}} rows", reviews: "{{n}} reviews", buy: "Buy", movePrev: "Move to the previous column", moveNext: "Move to the next column", noCards: "No cards", cardClosed: "Closed", cardClosedTip: "Locked after a new message. Still readable; you can expand, pin or copy it.", stylePreviewTitle: "Live preview", stylePreviewSample: "Sample card", stylePreviewSub: "How cards appear in your chat", stylePreviewAction: "Apply", tooBig: "This card is too large to draw." };
+    const en = { sent: "Sent: {{text}}", change: "Change", choose: "Choose…", total: "total", ofTotal: "{{done}} of {{total}}", building: "Building view…", copied: "Copied", sendFailed: "Couldn't send the reply", reset: "Reset", send: "Send", next: "Next", previous: "Previous", search: "Search…", noResults: "No results", noData: "No data", errRequired: "This field is required.", errEmail: "Enter a valid email.", errUrl: "Enter a valid URL.", errNumber: "Enter a valid number.", errHhmm: "Use the HH:MM format.", errMinLen: "At least {{n}} characters.", errMaxLen: "At most {{n}} characters.", errMin: "At least {{n}}.", errMax: "At most {{n}}.", styleDefault: "Apple (default)", styleDarkTitle: "Style in dark mode", styleDarkDesc: "Colors of BetterUI cards while the app is dark.", styleLightTitle: "Style in light mode", styleLightDesc: "Colors of BetterUI cards while the app is light.", styleGallery: "Styles", styleGalleryDesc: "Each style on its own background. Click one to use it in its mode.", stylePageDesc: "How BetterUI cards look in the chat", copy: "Copy", copyCsv: "Copy CSV", expand: "Expand", pin: "Pin", unpin: "Unpin", copyProgram: "Copy program", savedTitle: "Saved", savedPanelTitle: "BetterUI", savedDesc: "BetterUI cards you pinned, in any chat.", savedEmpty: "No saved cards yet. Pin one from its card.", savedUntitled: "Untitled card", pinned: "Pinned", unpinned: "Unpinned", delete: "Delete", deleted: "Deleted", open: "Open", close: "Close", importTitle: "Import program", importDesc: "Paste a BetterUI program (comment or ui fence) to preview and save it.", importSave: "Save", importInvalid: "That program doesn't look valid.", copyFailed: "Couldn't copy to the clipboard", unavailable: "Not available here", savedCommand: "Open saved cards", importCommand: "Import a BetterUI program", preview: "Preview", scrollHint: "Scroll for more", minPickOne: "Choose at least {{n}} option.", minPick: "Choose at least {{n}} options.", columnN: "Column {{n}}", changes: "Changes", before: "Before", after: "After", rowsCount: "{{shown}} of {{total}} rows", reviews: "{{n}} reviews", buy: "Buy", movePrev: "Move to the previous column", moveNext: "Move to the next column", noCards: "No cards", cardClosed: "Closed", cardClosedTip: "Locked after a new message. Still readable; you can expand, pin or copy it.", stylePreviewTitle: "Live preview", stylePreviewSample: "Sample card", stylePreviewSub: "How cards appear in your chat", copyCard: "Copy as text", partMissing: "A part of this card is missing.", cardMissing: "This card could not be read.", lineN: "Line {{n}}", askFix: "Ask to fix it", fixAsked: "Asked", fixPrompt: "Part of the card in your reply could not be read. Line {{n}}: {{text}} Send the whole card again, corrected.", fixPromptNoRoot: "The card in your reply could not be drawn: it has no root component. Send the whole card again, corrected.", savedFull: "{{n}} cards are saved, the most there can be. Delete one to save another.", boardFailed: "The board could not open. Try again.", chart: "Chart", trend: "Trend", tooBig: "This card is too large to draw.", boardTitle: "Board", boardDesc: "The agent draws its explanations in chalk, over the composer. Keeps a web page open while it is on.", boardPace: "Chalk speed", boardPaceDesc: "At the far end the whole drawing appears at once.", boardNow: "at once", boardShow: "See it on the board", boardAgain: "Draw again", boardSize: "Change size", boardCommand: "Show the board", memes: "Memes from the internet", memesDesc: "Some reactions become a GIF that fits the moment, found on GIPHY, and you can ask for one: \"show me a meme\". Only a few words are sent to GIPHY, never the chat.", memeKey: "Your GIPHY key", memeKeyDesc: "Free at developers.giphy.com: Create an App, choose API. It is kept in your system's credential store.", memeKeyOn: "Saved in your system's credential store.", memeKeyForget: "Remove key", memeKeySaved: "GIPHY key saved", memeKeyBad: "GIPHY did not accept that key.", memeNone: "GIPHY did not answer. Try again in a while.", memeTry: "Try one", memeChance: "Chance of a meme", memeChanceDesc: "Of the agent's own reactions, how many are a meme. The rest are the animated emoji. One you ask for always comes.", meme_laugh: "Laughs", meme_laugh_d: "Jokes and everything that makes you laugh.", meme_drama: "Drama", meme_drama_d: "Annoyance, anger, \"I don't believe you\", panic and silly mistakes.", meme_win: "Wins", meme_win_d: "Launches, good news, applause and \"let's go\".", meme_close: "All good", meme_close_d: "\"Ok\", \"thanks\" and goodbyes.", reactTitle: "Reactions", reactDesc: "When there is nothing left to say, the agent may answer like a person: with one animated emoji. They are Noto Animated Emoji by Google (CC BY 4.0) and come with the plugin.", reactEmoji: "Chance with a plain \"ok\"", reactEmojiDesc: "\"Ok\", \"thanks\", \"done\". The rest of the time, a short sentence.", reactGif: "Chance when there is feeling", reactGifDesc: "Laughs, joy, anger, annoyance: the agent judges. On a phone it is a plain emoji.", boardKind: "Drawing", boardNoChat: "Open a chat first to see the drawing." };
     return String(en[key] || key).replace(/\{\{(\w+)\}\}/g, (_, k) => (vars && vars[k] !== undefined ? String(vars[k]) : ""));
   }
 
@@ -284,6 +291,15 @@ module.exports = plugin.defineWindow((ctx) => {
   const storeValue = (name, def) => { try { return Store && typeof Store.Value === "function" ? Store.Value(name, def) : null; } catch (e) { return null; } };
   const styleDark = storeValue("styleDark", "dark");
   const styleLight = storeValue("styleLight", "light");
+  let motion = true;
+  try { motion = !(App && App.ReducedMotion && App.ReducedMotion()); if (App && App.ReducedMotionChanged) App.ReducedMotionChanged.Connect((r) => { motion = !r; bump(); }); } catch (e) { }
+  // The board is off until the user turns it on.
+  const plain = (v) => ({ Get: () => v, Set: (n) => { v = n; } });
+  const say = (ok, text) => { try { if (Toast) (ok ? Toast.Success : Toast.Error).call(Toast, text); } catch (e) { } };
+  const board = Board.mount(ctx, { t, warn, later, say, isDark, motion: () => motion, on: storeValue("board", false) || plain(false), pace: storeValue("boardPace", 1) || plain(1), tall: storeValue("boardTall", false) || plain(false), told: storeValue("boardTold", []) || plain([]), save: (sid, code) => toggleBoardPin(sid, code), saved: (sid, code) => savedShelf().keys.has(boardSnapKey(sid, code)) });
+  // Off until the user turns them on too.
+  const memes = Memes.mount(ctx, { t, warn, later, say, on: storeValue("memes", false) || plain(false), off: storeValue("memesOff", []) || plain([]), chance: storeValue("memesChance", 50) || plain(50), seen: storeValue("memesSeen", []) || plain([]) });
+  const reactions = Reactions.mount(ctx, { t, warn, later, motion: () => motion, on: storeValue("reactions", false) || plain(false), emoji: storeValue("reactEmoji", 10) || plain(10), gif: storeValue("reactGif", 40) || plain(40), told: storeValue("reactTold", []) || plain([]), memes });
   let styleChat = null;
   try { styleChat = Store && typeof Store.SessionValue === "function" ? Store.SessionValue("style", "") : null; } catch (e) { styleChat = null; }
   const known = (name, dark) => !!(name && Palette.THEMES[name] && Palette.THEMES[name].dark === !!dark);
@@ -348,8 +364,6 @@ module.exports = plugin.defineWindow((ctx) => {
     }
     return hit.id;
   }
-  let motion = true;
-  try { motion = !(App && App.ReducedMotion && App.ReducedMotion()); if (App && App.ReducedMotionChanged) App.ReducedMotionChanged.Connect((r) => { motion = !r; bump(); }); } catch (e) { }
 
   // ---------------------------------------------------------------- blocks
   // A program, read once per code: its statements, what identifies it and what it uses.
@@ -358,8 +372,8 @@ module.exports = plugin.defineWindow((ctx) => {
   // later program reuses the id.
   const FIELDS = ["Input", "TextField", "TextArea"];
   const ANSWERS = FIELDS.concat(["Button", "Submit", "Choice", "Options", "OptionList", "Option", "Suggestions", "FollowUps", "Segmented", "Select", "Wizard", "Item", "Link", "Sources", "ProductCard"]);
-  function readProgram(code) {
-    const stmts = L.parseProgram(code);
+  function readProgram(code, streaming) {
+    const { stmts, broken } = L.readStatements(code, streaming);
     const names = {}, secrets = {};
     let answers = false;
     for (const s of stmts) {
@@ -376,31 +390,86 @@ module.exports = plugin.defineWindow((ctx) => {
     }
     const stable = L.cardIdOf(stmts);
     const fp = fnv(code), hash = fp + "." + code.length;
-    return { code, stmts, fp, hash, id: stable ? "id:" + stable : hash, stable: !!stable, sharedNames: Object.keys(names), secrets: Object.keys(secrets), answers, info: null, tooBig: code.length > L.MAX_CODE };
+    return { code, stmts, broken, fp, hash, id: stable ? "id:" + stable : hash, stable: !!stable, sharedNames: Object.keys(names), secrets: Object.keys(secrets), answers, info: null, tooBig: code.length > L.MAX_CODE };
   }
   const programs = new Map();
+  // Cached programs follow the live blocks (plus the small transient caches and up to MAX_BLOCKS
+  // extras): evicting by a fixed cap alone would thrash every live card past MAX_BLOCKS again.
+  function prunePrograms() {
+    if (programs.size <= MAX_BLOCKS) return;
+    const live = new Set();
+    for (const b of blocks.values()) if (b.code) live.add(b.code);
+    for (const b of savedBlockCache.values()) if (b.code) live.add(b.code);
+    for (const b of previewBlockCache.values()) if (b.code) live.add(b.code);
+    const cap = live.size + MAX_BLOCKS;
+    if (programs.size <= cap) return;
+    for (const code of Array.from(programs.keys())) {
+      if (programs.size <= cap) break;
+      if (live.has(code)) continue;
+      programs.delete(code);
+    }
+  }
+  function hasLiveCode(code) {
+    for (const b of blocks.values()) if (b.code === code) return true;
+    for (const b of savedBlockCache.values()) if (b.code === code) return true;
+    for (const b of previewBlockCache.values()) if (b.code === code) return true;
+    return false;
+  }
+  function forgetProgram(code) {
+    if (code && !hasLiveCode(code)) programs.delete(code);
+  }
   function programFor(code) {
     let p = programs.get(code);
     if (p) programs.delete(code); else p = readProgram(code);
     programs.set(code, p);
-    if (programs.size > MAX_BLOCKS) programs.delete(programs.keys().next().value);
+    prunePrograms();
     return p;
   }
   function keyFor(sid, prog) { return (sid || "local") + ":" + prog.id; }
 
   let uids = 0;
+  let lastSessionId = "";
+  function activeSessionId() {
+    if (Sessions && typeof Sessions.Routed === "function") {
+      try { const routed = Sessions.Routed(); return routed ? String(routed.id || routed.sessionId || "") : ""; } catch (e) { }
+    }
+    return lastSessionId;
+  }
+  function hasSecretValue(block) {
+    const box = block.transient ? block.sharedBox : (sessionShared.get(block.sessionId ? String(block.sessionId) : "local") || null);
+    const names = Object.keys(block.secrets || {});
+    if (box) for (const n of Object.keys(box.secrets || {})) if (names.indexOf(n) < 0) names.push(n);
+    for (const n of names) {
+      const v = block.vars ? block.vars[n] : undefined;
+      if (v !== undefined && v !== null && v !== "") return true;
+      if (box && box.secrets && box.secrets[n]) { const sv = box.vars ? box.vars[n] : undefined; if (sv !== undefined && sv !== null && sv !== "") return true; }
+    }
+    return false;
+  }
   // Plain data only: the host refuses an assignment that makes a cycle.
   function newBlock(key, id, sid) {
     return { uid: ++uids, rev: 0, key, id, sessionId: sid, code: "", stmts: null, vars: {}, initials: {}, editors: {}, fields: {}, localState: {}, answered: null, secrets: {}, sharedNames: {}, sharedDecls: {}, retired: {}, streaming: false, restored: false, edited: {} };
   }
+  function pruneExcess(routedId) {
+    if (blocks.size <= MAX_BLOCKS) return;
+    const plain = [], secret = [];
+    for (const b of Array.from(blocks.values())) {
+      const sid = b.sessionId ? String(b.sessionId) : "";
+      if (sid === routedId) continue;
+      (hasSecretValue(b) ? secret : plain).push(b);
+    }
+    for (const b of plain.concat(secret)) {
+      if (blocks.size <= MAX_BLOCKS) break;
+      if (dirty.has(b)) flushSaves(); // a card drawn again right away must restore what was just typed
+      blocks.delete(b.key);
+      dropRenderers(b);
+      forgetProgram(b.code);
+    }
+  }
   function keepBlock(b) {
     blocks.delete(b.key);
     blocks.set(b.key, b);
-    while (blocks.size > MAX_BLOCKS) {
-      const old = blocks.values().next().value;
-      if (dirty.has(old)) flushSaves();
-      blocks.delete(old.key);
-    }
+    pruneExcess(activeSessionId());
   }
   // A fence that still streams has other code on every fragment: it stays one provisional block, the
   // one whose code it continues, and becomes the card's own block when it ends.
@@ -439,11 +508,11 @@ module.exports = plugin.defineWindow((ctx) => {
         if (!b.restored) { restore(b, prog, { all: b.editedAll, vars: b.edited }); syncFields(b, null); }
       } else { b = newBlock(key, prog.id, sid); restore(b, prog); }
     }
-    if (!streaming || prog.stable) keepBlock(b);
-    if (streaming) delete b.retired[prog.hash];
     b.streaming = streaming;
     b.code = prog.code;
     b.stmts = prog.stmts;
+    if (!streaming || prog.stable) keepBlock(b);
+    if (streaming) delete b.retired[prog.hash];
     return b;
   }
 
@@ -451,7 +520,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const s = String(text || "").trim();
     if (!s || block.readOnly || !block.sessionId || !Server) return false;
     try {
-      await Server.RequestAsync("POST", "/api/session/" + encodeURIComponent(block.sessionId) + "/prompt", { text: s, metadata: { displayText: s.slice(0, 120), source: "betterui" } });
+      await Server.RequestAsync("POST", "/api/session/" + encodeURIComponent(block.sessionId) + "/prompt", { text: s, metadata: { source: "betterui" } });
       return true;
     } catch (e) { warn("prompt", e); return false; }
   }
@@ -481,8 +550,10 @@ module.exports = plugin.defineWindow((ctx) => {
     const call = action && action.action;
     if (!call) return false;
     if (call.name === "reply") return true;
-    if (call.name === "seq") return call.args.some((a) => a && a.k === "call" && a.name === "reply");
-    return false;
+    if (call.name !== "seq") return false;
+    let found = false;
+    L.walkAst(call.args, (n) => { if (n.k === "call" && n.name === "reply") found = true; });
+    return found;
   }
 
   // Every copy goes through here: the copy() action, links, the copy buttons and Copy program.
@@ -497,6 +568,12 @@ module.exports = plugin.defineWindow((ctx) => {
       else Toast.Success(t("copied"), s.length > 80 ? s.slice(0, 77) + "…" : s);
     } catch (e) { }
     return done;
+  }
+  // The card as Markdown, with the values it shows now: what you would paste in an email.
+  function copyCard(block, prog) {
+    let text = "";
+    try { text = toMarkdown(rootOf(L.evaluateProgram(prog.stmts, block, sharedApiFor(block)).env)); } catch (e) { warn("copy", e); }
+    return text ? copy(text, true) : copyProgram(prog.code);
   }
   function copyProgram(code) { return copy(programText(code), true); }
 
@@ -518,13 +595,16 @@ module.exports = plugin.defineWindow((ctx) => {
     touch(block); queueSave(block);
   }
 
-  function run(block, prog, action, label) {
+  // One press sends one message at most and does a bounded number of things (`press`, handed down by seq).
+  function run(block, prog, action, label, press) {
+    press = press || { left: MAX_ACTIONS, sent: false };
     if (isRetired(block, prog)) return;
     if (action === undefined || action === null) return;
     action = L.unbind(action);
     if (typeof action === "string" || typeof action === "number") { reply(block, prog, String(action), label !== undefined ? label : action); return; }
     const call = action.action;
     if (!call) return;
+    if (press.left-- <= 0) { if (!press.stopped) { press.stopped = true; warn("action", "too many actions in one press"); } return; }
     // A saved or imported card only shows: nothing in it may write or send.
     if (block.readOnly && ["copy", "open", "seq"].indexOf(call.name) < 0) return;
     let c = null;
@@ -553,10 +633,19 @@ module.exports = plugin.defineWindow((ctx) => {
           else setVar(block, t.name, block.initials[t.name]);
           return;
         }
-        case "reply": reply(block, prog, L.str(ev(a0)), label, call.args[1] !== undefined ? L.str(ev(call.args[1])) : undefined); return;
+        case "reply": {
+          if (press.sent) return;
+          const text = L.str(ev(a0)), choice = call.args[1] !== undefined ? L.str(ev(call.args[1])) : undefined;
+          if (!text.trim()) return; // an empty reply sends nothing, and does not use up the one message
+          press.sent = true;
+          reply(block, prog, text, label, choice); return;
+        }
         case "open": { const url = L.str(ev(a0)); if (/^https?:\/\//i.test(url)) copy(url); return; }  // inline only: no browser
         case "copy": copy(L.str(ev(a0))); return;
-        case "seq": for (const x of call.args) { const v = ev(x); if (v && v.action) run(block, prog, v, label); } return;
+        case "seq": for (const x of call.args) {
+          if (press.left <= 0) { if (!press.stopped) { press.stopped = true; warn("action", "too many actions in one press"); } return; }
+          const v = ev(x); if (v && v.action) run(block, prog, v, label, press);
+        } return;
       }
     } catch (e) { warn("action " + call.name, e); }
   }
@@ -567,6 +656,11 @@ module.exports = plugin.defineWindow((ctx) => {
   // programs with the same card id share one block). Kept beside the block, never on it.
   // It also keeps what its last build drew that changes by itself (`live`), for cardVersion.
   const renderers = new Map();
+  // Saved/preview blocks are bounded by their own caches: their renderers go with the block.
+  function dropRenderers(block) {
+    if (!block) return;
+    for (const [k, r] of Array.from(renderers.entries())) if (r.h && r.h.block === block) renderers.delete(k);
+  }
   function rendererFor(block, prog, flat) {
     const key = block.uid + "|" + (block.streaming ? "live" : prog.hash) + (flat ? "|flat" : "");
     let r = renderers.get(key);
@@ -601,7 +695,6 @@ module.exports = plugin.defineWindow((ctx) => {
       r.h = bh;
     }
     renderers.set(key, r);
-    if (renderers.size > MAX_BLOCKS) renderers.delete(renderers.keys().next().value);
     r.prog = prog;
     r.h.streaming = block.streaming;
     r.h.motion = motion;
@@ -680,9 +773,24 @@ module.exports = plugin.defineWindow((ctx) => {
     // A bare component (not a card) gets a card around it, so every surface looks the same.
     if (root && root.comp !== "Surface" && root.comp !== "Card") root = { comp: "Surface", args: [[root]] };
     const node = root ? r.R.draw(root, "g") : null;
-    if (node) return node;
-    if (out.over || prog.tooBig) return ui.text(t("tooBig"), { size: 12, color: "text-weak", wrap: true });
-    return block.streaming ? skeleton() : null;
+    if (block.streaming) return node || skeleton();
+    if (!node && (out.over || prog.tooBig)) return ui.text(t("tooBig"), { size: 12, color: "text-weak", wrap: true });
+    const gap = prog.broken.length || (!node && prog.stmts.length) ? missing(block, prog, !!node) : null;
+    return node && gap ? ui.col({ key: "betterui.whole", gap: 12, w: "full" }, [node, gap]) : node || gap;
+  }
+  // A part of the program could not be read: say so, with the line, and offer to ask for it again.
+  function missing(block, prog, some) {
+    const bad = prog.broken[0], ask = !block.readOnly && !isRetired(block, prog) && block.sessionId;
+    const asked = !!prog.hash && block.fixAsked === prog.hash; // a corrected card with the same id can be asked again
+    return ui.col({ key: "betterui.gap", w: "full", gap: 6, pl: 12, py: 2, borderSides: [0, 0, 0, 3], border: Palette.P.warning }, [
+      ui.text(t(some ? "partMissing" : "cardMissing"), { key: "betterui.gap.t", size: 12.5, weight: "medium", color: "text-base", wrap: true }),
+      bad ? ui.text(t("lineN", { n: bad.line }) + ": " + bad.text, { key: "betterui.gap.l", size: 11.5, color: "text-weak", mono: true, truncate: true, noWrap: true }) : null,
+      ask ? ui.row({ key: "betterui.gap.r" }, [ui.button({ key: "betterui.gap.fix", text: t(asked ? "fixAsked" : "askFix"), variant: "secondary", size: "small", disabled: asked, onPress: () => {
+        if (block.fixAsked === prog.hash || !prog.hash) return;
+        block.fixAsked = prog.hash; touch(block);
+        sendPrompt(block, t(bad ? "fixPrompt" : "fixPromptNoRoot", bad ? { n: bad.line, text: bad.text } : {})).then((ok) => { if (ok) return; if (block.fixAsked === prog.hash) block.fixAsked = null; touch(block); say(false, t("sendFailed")); });
+      } })]) : null,
+    ].filter(Boolean));
   }
 
   // ---------------------------------------------------------- card actions, saved cards, dialogs
@@ -708,8 +816,8 @@ module.exports = plugin.defineWindow((ctx) => {
   function unwrapProgram(text) {
     const s = String(text || "").trim();
     if (!s) return "";
-    let m = /<!--\s*betterui\b([\s\S]*?)-->/i.exec(s);
-    if (m) return m[1].replace(/^\s*\n/, "").trim();
+    let m = /<!--\s*betterui\b/i.exec(s);
+    if (m) { const from = m.index + m[0].length, end = L.closeOf(s, from); if (end >= 0) return s.slice(from, end).replace(/^\s*\n/, "").trim(); }
     m = /\x60{3}[^\n]*\n([\s\S]*?)\x60{3}/.exec(s);
     if (m) return m[1].trim();
     return s;
@@ -800,16 +908,35 @@ module.exports = plugin.defineWindow((ctx) => {
     const items = savedShelf().items.slice();
     const at = indexOfSaved(items, dedupeKeyOf(snap.sessionId, snap.sourceBlockId, fnv(snap.code)));
     if (at >= 0) { snap.id = items[at].id || snap.id; snap.createdAt = items[at].createdAt || snap.createdAt; items[at] = snap; }
+    else if (items.length >= MAX_PINNED) { say(false, t("savedFull", { n: MAX_PINNED })); return false; } // never drops an older one
     else items.unshift(snap);
     persistSavedCards(items);
+    return true;
   }
   function togglePin(block, prog) {
     const items = savedShelf().items.slice();
     const at = indexOfSaved(items, dedupeKeyOf(block.sessionId, block.key, prog.fp));
     try {
       if (at >= 0) { items.splice(at, 1); persistSavedCards(items); if (Toast) Toast.Success(t("unpinned")); }
-      else { addSavedSnapshot(snapshotFor(block, prog)); if (Toast) Toast.Success(t("pinned")); }
+      else if (addSavedSnapshot(snapshotFor(block, prog)) && Toast) Toast.Success(t("pinned"));
     } catch (e) { warn("pin", e); }
+  }
+  // A saved drawing is a snapshot like a card's, of kind "Board". It opens on the board of the chat in front.
+  const boardSnapKey = (sid, code) => dedupeKeyOf(sid, "board", fnv(String(code)));
+  function toggleBoardPin(sid, code) {
+    const items = savedShelf().items.slice(), at = indexOfSaved(items, boardSnapKey(sid, code));
+    try {
+      if (at >= 0) { items.splice(at, 1); persistSavedCards(items); if (Toast) Toast.Success(t("unpinned")); return; }
+      const title = /^\s*title[ \t]+(.+)$/m.exec(code);
+      const kept = addSavedSnapshot({ id: "sv-" + fnv(sid + code) + "-" + Date.now().toString(36), title: title ? title[1].trim() : "", kind: "Board", code: String(code), vars: {}, theme: null, sessionId: sid, createdAt: Date.now(), sourceBlockId: "board" });
+      if (kept && Toast) Toast.Success(t("pinned"));
+    } catch (e) { warn("save drawing", e); }
+  }
+  function openSaved(s) {
+    if (s.kind !== "Board" || s.sourceBlockId !== "board") { openSavedCard(s.id); return; }
+    const sid = board.chat() || panelSessionId;
+    if (!sid || !board.able()) { try { if (Toast) Toast.Error(t(sid ? "unavailable" : "boardNoChat")); } catch (e) { } return; }
+    board.show(sid, s.code);
   }
   function savedById(id) { return savedShelf().items.find((s) => s.id === id) || null; }
   function removeSavedCard(id) {
@@ -819,9 +946,10 @@ module.exports = plugin.defineWindow((ctx) => {
   function savedBlockFor(snap) {
     let b = savedBlockCache.get(snap.id);
     if (!b || b.code !== snap.code) {
+      if (b) { dropRenderers(b); forgetProgram(b.code); }
       b = transientBlock(snap.code, snap.sessionId, "betterui.savedblk." + snap.id, snap.vars, true, snap.theme);
       savedBlockCache.set(snap.id, b);
-      while (savedBlockCache.size > 20) savedBlockCache.delete(savedBlockCache.keys().next().value);
+      while (savedBlockCache.size > 20) { const k = savedBlockCache.keys().next().value; const old = savedBlockCache.get(k); dropRenderers(old); savedBlockCache.delete(k); forgetProgram(old && old.code); }
     }
     return b;
   }
@@ -829,9 +957,10 @@ module.exports = plugin.defineWindow((ctx) => {
     const key = "betterui.preview." + fnv(code);
     let b = previewBlockCache.get(key);
     if (!b || b.code !== code) {
+      if (b) { dropRenderers(b); forgetProgram(b.code); }
       b = transientBlock(code, sessionId, key, {}, true);
       previewBlockCache.set(key, b);
-      while (previewBlockCache.size > 4) previewBlockCache.delete(previewBlockCache.keys().next().value);
+      while (previewBlockCache.size > 4) { const k = previewBlockCache.keys().next().value; const old = previewBlockCache.get(k); dropRenderers(old); previewBlockCache.delete(k); forgetProgram(old && old.code); }
     }
     return b;
   }
@@ -863,7 +992,8 @@ module.exports = plugin.defineWindow((ctx) => {
     const right = ui.row({ key: "betterui.act.r." + k, gap: 6, align: "center" }, [
       ui.iconButton({ key: "betterui.act.expand." + k, icon: "expand", label: t("expand"), help: t("expand"), variant: "ghost-muted", size: "small", onPress: () => expandBlock(block, prog) }),
       ui.iconButton({ key: "betterui.act.pin." + k, icon: pinned ? "check" : "archive", label: t(pinned ? "unpin" : "pin"), help: t(pinned ? "unpin" : "pin"), variant: "ghost-muted", size: "small", pressed: pinned, onPress: () => togglePin(block, prog) }),
-      ui.iconButton({ key: "betterui.act.copy." + k, icon: "copy", label: t("copyProgram"), help: t("copyProgram"), variant: "ghost-muted", size: "small", onPress: () => { copyProgram(prog.code); } }),
+      ui.iconButton({ key: "betterui.act.text." + k, icon: "copy", label: t("copyCard"), help: t("copyCard"), variant: "ghost-muted", size: "small", onPress: () => { copyCard(block, prog); } }),
+      ui.iconButton({ key: "betterui.act.copy." + k, icon: "code", label: t("copyProgram"), help: t("copyProgram"), variant: "ghost-muted", size: "small", onPress: () => { copyProgram(prog.code); } }),
     ]);
     const row = ui.row({ key: "betterui.act." + k, gap: 6, align: "center", w: "full", justify: left ? "between" : "end" }, [left, right].filter(Boolean));
     return ui.col({ key: "betterui.wrap." + k, gap: 8, w: "full" }, [node, row]);
@@ -943,7 +1073,8 @@ module.exports = plugin.defineWindow((ctx) => {
     const kids = [];
     if (!items.length) kids.push(ui.text(t("savedEmpty"), { key: "betterui.saved.empty", size: 12, color: "text-weak", wrap: true }));
     for (const s of items) {
-      let meta = s.kind;
+      const drawing = s.kind === "Board" && s.sourceBlockId === "board";
+      let meta = drawing ? t("boardKind") : s.kind;
       try { if (s.createdAt) meta += " · " + new Date(s.createdAt).toLocaleDateString(); } catch (e) { }
       kids.push(ui.frame({ key: "betterui.saved.row." + s.id, w: "full", direction: "col", pad: 10, radius: 12, border: Palette.P.line }, [
         ui.row({ key: "betterui.saved.rowin." + s.id, gap: 4, align: "center", w: "full" }, [
@@ -951,8 +1082,8 @@ module.exports = plugin.defineWindow((ctx) => {
             ui.text(s.title || t("savedUntitled"), { key: "betterui.saved.t." + s.id, size: 13, weight: "medium", color: "text-strong", truncate: true, noWrap: true }),
             ui.text(meta, { key: "betterui.saved.m." + s.id, size: 11, color: "text-weak", noWrap: true }),
           ]),
-          ui.button({ key: "betterui.saved.open." + s.id, text: t("open"), variant: "ghost-muted", size: "small", onPress: () => openSavedCard(s.id) }),
-          ui.iconButton({ key: "betterui.saved.copy." + s.id, icon: "copy", label: t("copyProgram"), help: t("copyProgram"), variant: "ghost-muted", size: "small", onPress: () => { copyProgram(s.code); } }),
+          ui.button({ key: "betterui.saved.open." + s.id, text: t("open"), variant: "ghost-muted", size: "small", onPress: () => openSaved(s) }),
+          ui.iconButton({ key: "betterui.saved.copy." + s.id, icon: "copy", label: t("copyProgram"), help: t("copyProgram"), variant: "ghost-muted", size: "small", onPress: () => { if (drawing) copy("<!--pizarra\n" + s.code + "\n-->", true); else copyProgram(s.code); } }),
           ui.iconButton({ key: "betterui.saved.del." + s.id, icon: "trash", label: t("delete"), help: t("delete"), variant: "ghost-muted", size: "small", onPress: () => removeSavedCard(s.id) }),
         ]),
       ]));
@@ -989,7 +1120,7 @@ module.exports = plugin.defineWindow((ctx) => {
         key: "betterui.import.save", text: t("importSave"), variant: "ghost-muted", size: "small", disabled: valid ? undefined : true,
         onPress: () => {
           if (!valid) return;
-          addSavedSnapshot({ id: "sv-" + fnv(code + (panelSessionId || "")) + "-" + Date.now().toString(36), title: info.title, kind: info.kind, code, vars: {}, theme: info.theme, sessionId: panelSessionId || null, createdAt: Date.now(), sourceBlockId: "import:" + fnv(code) });
+          if (!addSavedSnapshot({ id: "sv-" + fnv(code + (panelSessionId || "")) + "-" + Date.now().toString(36), title: info.title, kind: info.kind, code, vars: {}, theme: info.theme, sessionId: panelSessionId || null, createdAt: Date.now(), sourceBlockId: "import:" + fnv(code) })) return;
           try { if (Toast) Toast.Success(t("pinned")); } catch (e) { }
           closeDialog();
         },
@@ -1004,6 +1135,17 @@ module.exports = plugin.defineWindow((ctx) => {
   // it renders here; otherwise non-program ```ui blocks go straight to the host's own outline view.
   const LANGS = ["ui", "gptui", "genui", "gen-ui"];
   const claimed = new Set();
+  // Below MAX_BLOCKS nothing is dropped on a session change: password values and answers are
+  // never saved, so evicting cards under the cap would lose them on a round trip. Past the cap only
+  // blocks of non-routed sessions go, oldest first, secret values last, down to MAX_BLOCKS; a
+  // routed session with more cards of its own stays. Renderers and programs go with their blocks.
+  function pruneDetached() {
+    if (blocks.size <= MAX_BLOCKS) return;
+    flushSaves();
+    pruneExcess(activeSessionId());
+  }
+  try { if (Sessions && Sessions.RoutedChanged && typeof Sessions.RoutedChanged.Connect === "function") Sessions.RoutedChanged.Connect(() => pruneDetached()); } catch (e) { warn("routed", e); }
+  try { if (ctx.Disposing && typeof ctx.Disposing.Connect === "function") ctx.Disposing.Connect(() => flushSaves()); } catch (e) { warn("disposing", e); }
   const ASSIGN = /^\s*[\$@]?[A-Za-z_][A-Za-z0-9_]*\s*=/m;
   function isProgram(props) {
     const lang = String(props.language || "").toLowerCase();
@@ -1023,12 +1165,14 @@ module.exports = plugin.defineWindow((ctx) => {
       if (!isProgram(props)) return outline(props);
       try { changed.Version(); } catch (e) { }
       const code = String(props.code || ""), streaming = !!props.streaming;
-      const prog = streaming ? readProgram(code) : programFor(code);
+      if (props.sessionId) lastSessionId = String(props.sessionId);
+      const prog = streaming ? readProgram(code, true) : programFor(code);
       const block = blockFor(props.sessionId || null, prog, streaming);
       if (!streaming) claimed.add(block.key);
       return card(view, "betterui", block, prog, false);
     },
   });
+  ctx.AddCodeBlock(reactions.block);
 
   // ---------------------------------------------------------------- beside Rune UI
   // With the built-in Rune UI on, it owns every ```ui fence (the host hands a language to one
@@ -1037,7 +1181,7 @@ module.exports = plugin.defineWindow((ctx) => {
   //   root = Card(…)
   //   -->
   // which the chat doesn't show, and the card draws under the reply in its message footer.
-  const COMMENT = /<!--\s*betterui\b([\s\S]*?)-->/gi;
+  const COMMENT = /<!--\s*betterui\b/gi;
   const FENCE = /^[ \t]*```+[ \t]*ui[ \t]*\n([\s\S]*?)\n[ \t]*```+[ \t]*$/gim;
   const NONE = [];
 
@@ -1113,18 +1257,6 @@ module.exports = plugin.defineWindow((ctx) => {
     }
   } catch (e) { warn("composer", e); }
 
-  function textOf(m) {
-    if (!m || typeof m !== "object") return "";
-    if (typeof m.text === "string") return m.text;
-    const out = [];
-    for (const field of ["content", "parts"]) {
-      const list = m[field];
-      if (list && typeof list === "object") for (const p of Object.values(list)) if (p && p.type === "text" && typeof p.text === "string") out.push(p.text);
-    }
-    if (out.length) return out.join("\n");
-    return typeof m.content === "string" ? m.content : "";
-  }
-
   // The messages an answer lists, as { id, kind, text } with the message's JSON: split by the host
   // off the UI thread, or from the decoded answer.
   function rowsOf(res) {
@@ -1142,7 +1274,16 @@ module.exports = plugin.defineWindow((ctx) => {
     const out = [];
     let m;
     COMMENT.lastIndex = 0;
-    while ((m = COMMENT.exec(text))) { const code = m[1].replace(/^\s*\n/, "").trim(); if (code) out.push({ code, fence: false }); }
+    while ((m = COMMENT.exec(text))) {
+      const from = COMMENT.lastIndex, end = L.closeOf(text, from);
+      if (end < 0) break;
+      const body = text.slice(from, end), code = body.replace(/^\s*\n/, "").trim();
+      COMMENT.lastIndex = end + 3;
+      // On one line it is a mention of the comment in a sentence, unless it can be read.
+      if (code && (body.indexOf("\n") >= 0 || L.parseProgram(code).length)) out.push({ code, fence: false });
+    }
+    Board.OPEN.lastIndex = 0;
+    while ((m = Board.OPEN.exec(text))) out.push({ code: m[1], board: true });
     FENCE.lastIndex = 0;
     while ((m = FENCE.exec(text))) { const code = m[1].replace(/\s+$/, ""); if (code && ASSIGN.test(code)) out.push({ code, fence: true }); }
     return out;
@@ -1153,7 +1294,7 @@ module.exports = plugin.defineWindow((ctx) => {
     // a system notice.
     const starts = row.kind === "user" || row.kind === "system" || row.kind === "shell";
     let programs = NONE;
-    if (!starts && /betterui|```+[ \t]*ui/i.test(row.text)) { try { programs = programsIn(textOf(JSON.parse(row.text))); } catch (e) { warn("message", e); } }
+    if (!starts && /betterui|<!--pizarra|```+[ \t]*ui/i.test(row.text)) { try { programs = programsIn(Board.textOf(JSON.parse(row.text))); } catch (e) { warn("message", e); } }
     return { id: row.id, starts, programs };
   }
   // The newest page over what is known: the older messages stay when the two overlap.
@@ -1209,7 +1350,12 @@ module.exports = plugin.defineWindow((ctx) => {
     // Rune draws one footer per turn, on its first assistant message; the program can be in any of
     // the turn's messages. The list is newest first: older ones up to the user's message, then newer.
     if (at < 0 || log.list[at].starts) return NONE;
-    if (at + 1 < log.list.length && !log.list[at + 1].starts) return NONE;  // not the turn's first message: that one's footer has the cards
+    // Rune draws one footer per turn, but a system notice (an "instructions updated" or date
+    // notice) splits the turn in Rune's transcript while this message list carries no notice
+    // rows: Rune then anchors the footer on the first assistant message after the notice, not
+    // on the turn's first assistant message here. Collect from the message Rune chose towards
+    // newer messages (where the reply with the program sits) instead of dropping the card.
+
     let to = at;
     while (to > 0 && !log.list[to - 1].starts) to--;
     const out = [];
@@ -1219,6 +1365,13 @@ module.exports = plugin.defineWindow((ctx) => {
     return out;
   }
 
+  // A drawing that is not on the board now can be put there; the first press turns the board on.
+  function boardButton(sid, mid, code, n) {
+    board.version();
+    const waiting = board.waiting(sid, code);
+    if (!board.able() || (board.showing(sid, code) && !waiting)) return null;
+    return ui.row({ key: "betterui.board.b." + mid + "." + n }, [ui.button({ key: "betterui.board.b." + mid + "." + n + ".p", text: t("boardShow"), icon: "pencil-line", variant: "secondary", size: "small", loading: waiting, disabled: waiting, onPress: () => board.show(sid, code) })]);
+  }
   ctx.AddSlot && ctx.AddSlot({
     id: "betterui-footer",
     at: "session.message.footer",
@@ -1227,8 +1380,10 @@ module.exports = plugin.defineWindow((ctx) => {
       props = props || {};
       try { changed.Version(); } catch (e) { }
       const sid = props.sessionId || null;
+      if (sid) lastSessionId = String(sid);
       const cards = [], seen = {};
       for (const p of programsOf(sid, props)) {
+        if (p.board) { const b = boardButton(sid, props.messageId, p.code, cards.length); if (b) cards.push(b); continue; }
         const prog = programFor(p.code);
         if (p.fence && claimed.has(keyFor(sid, prog))) continue;
         const block = blockFor(sid, prog, false);
@@ -1313,7 +1468,7 @@ module.exports = plugin.defineWindow((ctx) => {
           ui.text(t("stylePreviewSub"), { size: 11.5, color: weak, truncate: true }),
         ]),
         ui.box({ key: "betterui.prev.badge", radius: 999, px: 8, h: 20, fill: th.successSoft, center: true }, [
-          ui.text("+12.4%", { size: 11, weight: "medium", color: th.success, mono: true, noWrap: true }),
+          ui.text("+12.4%", { size: 11, weight: "medium", color: th.successInk, mono: true, noWrap: true }),
         ]),
       ]),
       ui.row({ key: "betterui.prev.mid", gap: 16, align: "end", w: "full" }, [
@@ -1325,9 +1480,6 @@ module.exports = plugin.defineWindow((ctx) => {
       ]),
       ui.row({ key: "betterui.prev.foot", gap: 8, align: "center", w: "full", justify: "between" }, [
         ui.row({ key: "betterui.prev.dots", gap: 5, align: "center" }, th.series.slice(0, 5).map((c, i) => ui.box({ key: "betterui.prev.sd" + i, w: 8, h: 8, radius: 4, fill: c }))),
-        ui.box({ key: "betterui.prev.btn", radius: 8, px: 12, h: 26, fill: th.primary, center: true }, [
-          ui.text(t("stylePreviewAction"), { size: 11.5, weight: "medium", color: th.onPrimary, noWrap: true }),
-        ]),
       ]),
     ]);
   }
@@ -1337,7 +1489,13 @@ module.exports = plugin.defineWindow((ctx) => {
       ui.settingsList({}, [
         styleDark ? ui.settingsRow({ id: "betterui-style-dark", title: t("styleDarkTitle"), description: t("styleDarkDesc") }, styleSelect(true)) : null,
         styleLight ? ui.settingsRow({ id: "betterui-style-light", title: t("styleLightTitle"), description: t("styleLightDesc") }, styleSelect(false)) : null,
-      ]),
+        board.able() ? ui.settingsRow({ id: "betterui-board", title: t("boardTitle"), description: t("boardDesc") }, ui.switch({ key: "betterui.board.on", checked: board.isOn(), label: t("boardTitle"), onChange: (event) => board.turn(event.checked === true) })) : null,
+        board.isOn() ? ui.settingsRow({ id: "betterui-board-pace", title: t("boardPace"), description: t("boardPaceDesc") }, board.paceRow()) : null,
+        ui.settingsRow({ id: "betterui-reactions", title: t("reactTitle"), description: t("reactDesc") }, ui.switch({ key: "betterui.react.on", checked: reactions.isOn(), label: t("reactTitle"), onChange: (event) => reactions.turn(event.checked === true) })),
+        reactions.isOn() ? ui.settingsRow({ id: "betterui-react-emoji", title: t("reactEmoji"), description: t("reactEmojiDesc") }, reactions.emojiRow()) : null,
+        reactions.isOn() ? ui.settingsRow({ id: "betterui-react-gif", title: t("reactGif"), description: t("reactGifDesc") }, reactions.gifRow()) : null,
+        ...(reactions.isOn() ? memes.rows() : []),
+      ].filter(Boolean)),
       ui.col({ key: "betterui.prev.wrap", w: "full", gap: 8 }, [
         ui.text(t("stylePreviewTitle"), { size: 13, weight: "medium", color: "text-strong" }),
         styleLivePreview(dark),
@@ -1358,8 +1516,10 @@ module.exports = plugin.defineWindow((ctx) => {
           entries: [
             { id: "betterui-style-dark", title: t("styleDarkTitle"), keywords: "betterui style theme colors dark estilo tema" },
             { id: "betterui-style-light", title: t("styleLightTitle"), keywords: "betterui style theme colors light estilo tema" },
+            { id: "betterui-board", title: t("boardTitle"), keywords: "betterui board chalk drawing speed pizarra tiza dibujo velocidad" },
+            { id: "betterui-reactions", title: t("reactTitle"), keywords: "betterui reactions emoji gif animation chance reacciones probabilidad" },
           ],
-          render: (view) => memo(view, "betterui.page", look(), renderStylePage),
+          render: (view) => memo(view, "betterui.page", look() + "|" + board.version() + "|" + reactions.version() + "|" + memes.pageVersion(), renderStylePage),
         });
       } else if (typeof ctx.AddSetting === "function") {
         ctx.AddSetting({ id: "betterui-style-dark", title: t("styleDarkTitle"), description: t("styleDarkDesc"), render: () => (styleDark ? styleSelect(true) : null) });

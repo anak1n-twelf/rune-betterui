@@ -1,0 +1,8 @@
+title Así trabaja un agente
+cycle repeat: Hasta que funcione
+  card lee file-text blue: Lee | el código y el error
+  card piensa brain violet: Piensa | una sola idea
+  card edita pencil amber: Edita | lo mínimo
+  card prueba flask-conical lime big: Prueba | y mira el resultado
+callout prueba: aquí se gana o se pierde
+key Sin prueba no hay arreglo

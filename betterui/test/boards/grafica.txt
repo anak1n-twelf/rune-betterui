@@ -1,0 +1,10 @@
+title Tráfico
+row
+  chart line lime: Visitas, miles
+    Ene 41
+    Feb 52.5
+    Mar 1,268 *
+  chart: Coste
+    A $20
+    B $35 *
+    C 12% red

@@ -1,0 +1,12 @@
+title ¿Pago?
+row
+  icon u user blue: Tú
+  ask q: ¿Pagado?
+  col
+    card si check lime: Enviar
+    card no x red: Avisar
+u -> q: 1 compra
+q -> si: 2 sí
+q -> no: 3 no
+no --> u: 4 reintenta
+callout q: aquí se decide

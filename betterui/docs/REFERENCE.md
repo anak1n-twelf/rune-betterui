@@ -123,6 +123,7 @@ discreet `ghost-muted` row — no model syntax needed, and no card protocol chan
 - **Pin/Unpin** saves a snapshot (title, kind, code, public `$vars`, theme, session, `createdAt`;
   secret/password values are excluded) to the global `saved` store. The same card+code re-pinned
   replaces its snapshot instead of duplicating it.
+- **Copy as text** copies the card as Markdown, with the values it shows now (password fields are left empty).
 - **Copy program** is the export: it copies the program in its `<!--betterui … -->` transport,
   ready to paste/import elsewhere.
 
@@ -138,8 +139,8 @@ Copying inside components follows one path: `Code` has a discreet copy icon (cop
 
 ## Teaching the model
 
-Models only use the comment if they know it. Copy `skill/betterui/` into your OpenCode skills folder
-(`~/.config/opencode/skills/betterui/SKILL.md`), the same way `rune-ui` is installed.
+Models only use the comment if they know it. Copy the folders `skill/betterui/` (`SKILL.md` and `CATALOG.md`) and `skill/betterui-board/` into your OpenCode skills folder
+(`~/.config/opencode/skills/`), the same way `rune-ui` is installed.
 
 ## Notes and limits
 
@@ -150,13 +151,16 @@ Models only use the comment if they know it. Copy `skill/betterui/` into your Op
   Its `poster` takes an `http(s)` address, a `data:image` or a plugin-relative file, with the same refusals.
 - Requires the OpenCode Rune plugin contract 1.22 (`plugin.toml` `contract = "1.22"`); it uses
   `ui.slider`, `ui.tabs`, `ui.collapsible`, `ui.markdown.onLink` and `Composer.Submitted`.
-- Rune 1.1.1+ capability manifest: asks only for `server-write`, used to send a card's answer back to the
-  session (`Server.RequestAsync("POST", …/prompt)`). Copying uses `System.CopyText`; no clipboard-read, network,
-  filesystem-write, process, windows or browser access is requested (the Composer service needs no capability).
+- Rune 1.1.1+ capability manifest: `server-write` sends a card's answer back to the session and keeps the board and
+  reactions notes in a chat's instructions; `embeds` draws the board in a local page; `network` asks GIPHY for memes, and
+  `secrets` keeps your GIPHY key. The board, reactions and memes are off by default. Copying uses `System.CopyText`; no
+  clipboard-read, filesystem-write, process, windows or browser access is requested.
+- A statement that can't be read is left out and the rest is drawn, with a notice that names the line and can ask for a fix.
+- One press sends one message at most and runs up to 50 actions. The Saved panel holds 60 cards and refuses the next one.
 - Charts are SVG images built from theme colors (`Theme.Resolve`) and redrawn on theme change;
   their backgrounds come from the theme's `chartBg`. Their labels and legends are native text.
-- Everything stays inline in the reply: no side panel, browser or viewer. `Link` and `open()`
-  copy the URL; images expand in place.
+- Everything stays inline in the reply: no side panel, browser or viewer. `Link`, `Sources` and `open()`
+  copy the address or path; images expand in place.
 - Colors come from `palette.js` themes (`dark`, `light` and `neon-eva`, `crystal-fantasy`,
   `anime-pastel`, `cyberpunk`, `terminal-retro`, `ghibli-sage` and the 0.5.0 styles), switched by `Theme.IsDark()`;
   text still uses the host's tokens. A per-card theme that clashes with the host mode falls back

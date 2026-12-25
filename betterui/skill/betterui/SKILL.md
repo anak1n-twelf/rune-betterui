@@ -1,155 +1,91 @@
 ---
 name: betterui
-description: "Load this BEFORE writing the reply in OpenCode Rune when the answer shows several pieces the user will scan or act on: data or metrics, the weather, prices, a comparison or ranking, a change over time, parts of a total, research findings with links, generated files or media (2+ audio, image, video or export outputs with specs and next steps), the progress or status of real work, steps or a plan, or options to choose from. Keep the prose short and add one native card in a hidden <!--betterui ... --> comment: metrics, charts, tables, timelines, steps, progress, sources, choice cards, forms or wizards. Skip it for chit-chat, code, explanations, definitions, tutorials, a yes/no, a single number or date, or anything that fits in two sentences. Not for mockups or sketches of a UI, screen or flow: that is rune-ui."
+description: "Load this BEFORE writing the reply in OpenCode Rune when the answer shows several pieces the user will scan or act on: data or metrics, the weather, prices, a comparison or ranking, a change over time, parts of a total, research findings with links, generated files or media (2+ audio, image, video or export outputs with specs and next steps), the progress or status of real work, steps or a plan, or options to choose from. Keep the prose short and add one native card in a hidden <!--betterui ... --> comment: metrics, charts, tables, timelines, steps, progress, sources, choice cards, forms or wizards. Never on the phone app. Skip it for chit-chat, code, explanations, definitions, tutorials, a yes/no, a single number or date, or anything that fits in two sentences. Not for drawings, diagrams or how something works: that is betterui-board, when the board is on in this chat. Not for mockups or sketches of a UI, screen or flow: that is rune-ui."
 ---
 
 # Generative UI (BetterUI)
 
-In OpenCode Rune, a BetterUI program renders as a native card under your reply, like ChatGPT's interactive answers. Write prose as usual and put the program in a hidden HTML comment that starts with `<!--betterui` on its own line and ends with `-->` on its own line. The chat doesn't show the comment; the card draws below the reply. Don't put it in a code fence: Rune's built-in Rune UI owns ```` ```ui ```` fences and would show a program there as plain code.
-
-The comment holds a tiny program: one statement per line, `name = expression`, with `root` as the card.
-
-**BetterUI or Rune UI.** Rune UI (`rune-ui`, ```` ```ui ```` fences with `row`, `box Title`, `kv Label: value`) only sketches what an interface or conversation looks like: a screen, dialog, product flow, before-and-after layout or chat thread; its toggles, buttons and fields are static drawings. BetterUI is for the answer's real content and interaction: numbers, prices, comparisons, trends, tables, timelines, steps, the status of real work, sources, and controls whose answer comes back to you. If the user asks to mock up a screen or flow, use rune-ui; if the answer has data or the user must choose or enter something, use BetterUI. Use one of the two per reply, never mixed, and never put a program in a ```` ```ui ```` fence.
+A small program in a hidden HTML comment draws as a native card under your reply. `<!--betterui` and `-->` go alone on their lines, at the end of the reply, never in a code fence. One statement per line, `name = expression`, with `root` as the card:
 
 <!--betterui
 root = Card("Weekly revenue", "Dec 1 – Dec 7", "chart", [stats, trend, next])
-stats = Metrics([Metric("Revenue", money(48210), "+12.4%", [31, 34, 38, 44, 48]), Metric("Orders", 1284, "+5.1%")])
+stats = Metrics([Metric("Revenue", money(48210), "+12.4%", [31, 34, 38, 44, 48]), Metric("Refunds", 31, "+5.1%", {good: "down"})])
 trend = AreaChart("By day", ["Mon", "Tue", "Wed", "Thu", "Fri"], [Series("This week", [52, 61, 58, 74, 81]), Series("Last week", [48, 53, 56, 61, 72])])
 next = Suggestions(["Why did Friday spike?", "Compare with November"])
 -->
 
-## Visual first, never a newspaper
+## When
 
-**No card for simple answers — text only.** Add a card only when the answer needs 3 or more facts, numbers, options or steps shown together, or the user must choose or fill in something. For a definition, an explanation, a yes/no, a date, one number or a calculation, reply with prose only — even a one-sentence answer such as "**Son 12 € al mes.**". If the answer is simple, skip the `<!--betterui … -->` comment entirely.
+- **Desktop only.** If the user's latest message carries `[MOBILE_CLIENT_NO_GENUI]`, a card is invisible: put the data itself in short Markdown. Check it again right before the final reply; that is when it gets forgotten.
+- **Only with 3 or more facts, numbers, options or steps**, or something to choose or fill in. Anything simpler is prose: a definition, an explanation, a yes/no, one figure.
+- A drawing or how something works: `betterui-board`, if the board is on in this chat. A mockup of a screen: `rune-ui`. Never put a program in a ```` ```ui ```` fence.
+- Never to ask for payment details, nor with data you have not gathered yet.
 
-**Flat and minimalist, never boxes inside boxes.** The user wants an Apple-like look: `Card` is flat in the chat, over a photo wallpaper too, with blocks set apart by whitespace and hairlines. Tables and widgets such as `Weather` or `ProductCard` bring their own single opaque surface, in the style the user chose. You do nothing for that: leave `card` out of the options map (`{card: true}` puts the whole card on one surface; only if the user asks). Leave `theme` out too unless the user asks for a style. Never nest `Card`/`Surface` inside a card, and never repeat blocks just to frame content.
+## How
 
-The goal: the user understands the answer in a few seconds. Text is short; the visual carries the content.
+1. **One comment per reply, one `Card`, 2–5 blocks, at most 8 rows or points.** For more, aggregate or show the top 5 plus "Other". Never a card inside a card.
+2. **Prose is 1–3 sentences:** the takeaway in bold and what it means. Do not repeat what the card shows, and no Markdown table beside it.
+3. **Pick the visual from the content**, not the same stack every time:
 
-- **Prose:** 1–3 sentences, usually 1–2. Lead with the takeaway in **bold**. With a `Choice`, `Form` or `Wizard` card the prose is one line of context plus the question or instruction, and you do not pick an option for the user. No long lists, no repeated headings, no Markdown tables next to the card. If something needs more, it goes in the card (or a collapsed `Accordion`), not in prose.
-- **One card per reply, built from 2–5 components.** A card is exactly one `<!--betterui … -->` comment with one `Card(...)` root; never emit two comments in one reply. Choose the components by what is being shown, not from a fixed template:
-
-| What the answer is about | Visual |
+| The answer is about | Use |
 |---|---|
-| One or two key findings or a verdict | `Notice` (success/warning/info) + `KeyValue` with the key facts |
-| A few key numbers | `Metrics` (big values, delta, sparkline) |
-| Comparing options or products | `Table` (3–5 rows, the deciding columns only) or `BarList` |
+| A verdict | `Notice` + `KeyValue` |
+| A few key numbers | `Metrics` |
+| Comparing options | `Table` (3–5 rows, the deciding columns) or `BarList` |
 | Change over time | `LineChart` / `AreaChart` |
-| Parts of a total (budget, share, usage) | `DonutChart` / `StackedBarChart` |
+| Parts of a total | `DonutChart` / `StackedBarChart` |
 | A ranking | `BarList` |
-| Order of events, a process, a plan | `Timeline` / `List` with steps |
-| Research with links | `Sources` + a `Notice` with the conclusion |
-| Generated files or media (2+ audio, image, video, export outputs) | `Metrics` (cost/count/specs) + `List` of `Item`s (`audio`/`video`/`photo`/`file` icon, duration/size trailing, `copy(path)` action) + `Suggestions` |
-| Progress or status of several things | `Progress` / `Badge` rows / `Kanban` |
-| A choice the user must make | `Choice` (then end the turn) |
-| Data to collect | `Form` / `Wizard` |
+| A process or a plan | `Steps` / `Timeline` |
+| Research with links | `Notice` + `Sources` |
+| Generated files | `Metrics` + `List` of `Item`s with `copy(path)` |
+| Status of work | `Progress` / `KeyValue` with tones |
+| The weather | `Weather` |
+| The user must choose | `Choice`, then end the turn |
+| Data to collect | `Form`, then end the turn |
 
-- **Match the visual to the content — do not reuse the same summary template every time.** When the content changes, the visual changes; if two answers show the same kind of data, the same fitting visual is fine. Prefer the simplest form that makes the answer clear (`Table` or `BarList` before `ScatterChart` or `Heatmap`). In particular, do not default to the same `Notice` + `Table` + `Sources` stack on every reply. For example:
-  - "¿Cómo fueron las ventas esta semana?" → `Metrics` + `AreaChart` (numbers and change over time; no table, no sources).
-  - "¿Cuál de estos planes me conviene?" → a `Table` with only the deciding columns (or a `BarList` for price) — the options themselves, not a verdict-plus-sources stack.
-  - "¿Qué pasos quedan para publicar?" → `Steps`/`Timeline` (ordered plan; add `Progress` only if there is real partial progress to show).
-  A `Notice` + `Sources` pairing is right only for a genuine research verdict backed by links — not as the house style for every answer.
-- **Tables: at most 4 columns, and short cells (≤ 25 characters each).** Cells are labels, short names and numbers — not sentences. If there is more data than that, show fewer columns, or switch to `KeyValue` (one fact per row) or `BarList`; never emit a wide table with long cell text.
-- Mix components only when each one helps (e.g. `Notice` + `BarList`). Keep the card short: 2–5 blocks and at most 8 rows, points or bars; for more, aggregate or show the top 5 plus "Other".
-- Gather the data first (run tools before you render). Exactly **one** `<!--betterui … -->` comment per reply, at the end of the reply.
-- Use the user's own question to pick the visual: "¿cuál es mejor?" → a `Table` or `BarList` of the options with the best one highlighted (`{highlight: …}`), and the pick in bold in prose; "¿cuánto?" → `Metrics`; "¿cómo va?" → `Progress`/`Timeline`; "¿qué tiempo hace?" → `Weather`; "¿qué encontraste?" → `Notice` with the conclusion + `Sources`.
-- When the card asks the user to choose (`Choice`) or fill in (`Form`/`Wizard`), write the short context sentence and the card in one reply and end that reply; their answer arrives as their next message.
-
-## Conversation rules
-
-1. When the card is a `Choice`, `Form` or `Wizard`, the prose is one line of context, the card asks the question, and you stop there: never repeat the question or the options in free text, and never add a second message or card after it.
-2. With a results card, give 1–2 sentences of interpretation: the takeaway (one headline number in bold is fine if it is the answer) and what it means. Do not list again the numbers, rows or items the card already shows.
-3. Every `reply()` text must stand alone, because you only receive that string: name the action and each value with its unit, e.g. `reply("Booking request for Friday: 4 people at 20:00")`. Never send just "Yes", "Book" or a bare number. An `Option` or `Suggestions` chip without an action sends its own title, so write titles that make sense as the user's message.
-4. Option titles and button labels must be unique inside the card: a pick is marked by its exact label.
-5. Give each card one way to answer: `Suggestions` chips (1–3) for a quick follow-up, or a `Choice`/`Form` when the user must choose or fill in something — never both for the same decision in one card. In `once` mode the first answer locks the card; use `reply("…", "multi")` only when several answers from the same card are intended.
-6. After an answer, do not re-emit that card or its code: re-emitting the same code revives the same locked card. The next step is prose or a new, different card. `{id: "…"}` keeps a card's state across turns, including its answer: a card answered in `once` mode stays locked (the user can press Change), so for a new question use a new id.
-7. A click executes nothing. Before saying "done", "booked" or "deployed", confirm or act with tools in that turn.
-8. Data comes only from tools, the user or the context. Put the unit (€, %, °C, GB) and, for time data, the period or date inside the card (title, subtitle or label). Write "example" only for numbers you made up to illustrate, never for real tool results; write "estimate" only when the source calls it one.
-9. Write every visible string — prose, card title, labels, option titles, buttons, `Suggestions` and `reply()` texts — in the language of the user's last message; the examples here are in English only for illustration. Keep component, helper, tone and option names exactly as in the catalog. `money(n, "€")` prints comma thousands, whole numbers from 100 up and two decimals below (`money(1240, "€")` → `€1,240`, `money(12.5, "€")` → `€12.50`) and defaults to `$`, so always pass the currency; for a local format like `1.240,50 €`, write the text literally.
-10. Never use a card for: chit-chat, code, explanations, definitions or tutorials, a yes/no, a single figure, data not yet gathered, or to ask for payment details. A long conceptual explanation stays in prose. Use `type: "password"` only when the user chose to enter a secret; it is never saved.
-11. Every `Form` carries a `Submit` with a final `reply(...)`. A loose `Checklist`, `Toggle` or `Radio` sends nothing to the model: it is only local state.
-12. Inside a `Form`, `Segmented`/`Select`/`Input`/`TextArea`/`Slider` always take a direct `$var` (or `@var`). Without a binding, `Segmented`, `Select`, `Input` and `TextArea` send immediately (they are not fields), and a `Slider` only keeps a local value and sends nothing.
+4. Tables: at most 4 columns, cells of 25 characters or fewer.
+5. Every number comes from a tool, the user or the context, with its unit and period. Write "example" only on numbers you made up.
+6. Every visible string is in the user's language; component, helper and tone names stay as they are. Leave `theme` out unless the user asks for a style.
+7. With a `Choice` or `Form` the prose is one line of context: do not repeat the options or choose for the user. One way to answer per card.
+8. You only receive the text of `reply(...)`, so it must stand alone: `reply("Booking request for Friday: " + $people + " people at " + $time)`, never "Yes". Option titles and button labels are unique and make sense as the user's message.
+9. A click does nothing by itself. Confirm or act with tools before saying "done".
+10. After an answer, go on with prose or a new, different card: the same code brings back the same locked card.
 
 ## Language
 
-- Statements: `name = expr`, `$state = expr` (local to the card, starts at that value) or `@state = expr` (shared by every card in the chat, persisted per session). Names can be used before they are defined. A statement may span lines while a bracket is open.
-- Values: `"text"`, numbers, `true/false/null`, lists `[a, b]`, maps `{label: "x", value: 3}`, `a.b`, `a[0]`.
-- Operators: `+ - * / %`, `== != < > <= >=`, `&& || !`, `cond ? a : b`. `+` joins text.
-- Helpers: `money(n, "€")`, `compact(n)` (12.4K), `pct(n)`, `round(n, d)`, `fixed(n, d)`, `floor`, `ceil`, `abs`, `sum(list)`, `avg(list)`, `min`, `max`, `len`, `count(list)` (true items), `join(list, sep)`, `upper`, `lower`, `contains(text, part)`, `str(v)`, `plural(n, "item")`, `pick(map, key)`, `keys(map)`, `filter(list)`, `range(n)`, `checked(items, $flags)`, `num(text)`. `num()` reads local formats: `num("1.240,50")` → 1240.5, `num("12,5")` → 12.5, `num("1,240.50")` → 1240.5, `num("1,240")` → 1240. With both separators the last one is the decimal; with only a comma it is decimal unless it is a thousands separator (exactly 3 digits after it in a grouped integer).
-- Actions (only as the action of `Button`, `Option`, `Item`, `Submit` or `ProductCard`, or as `Wizard`'s `finalAction`): `reply("text")` sends the user's next message, `set($x, expr)`, `toggle($x)`, `push($list, expr)`, `toggleIn($list, value)` (adds the value if absent, removes it if present), `remove($list, value)`, `reset()`, `open("https://…")`, `copy("text")`, `seq(a, b)`. `reply("text", "multi")` allows several replies and does not lock the card; plain `reply("text")` replies once (mode `"once"`), then locks the card and shows its Change button, which unlocks it. `reset()` with no arguments also unlocks the card. Everything stays inline: `open(url)` and `Link` copy the URL, nothing opens a browser or side panel.
-- `@state` reads like `$state`: `set`, `toggle`, `push`, `reset` and bound fields (`Input("x", @nombre)`) work on it the same way, shared across the chat's cards.
-- A `$var`/`@var` passed to an input binds it: the input reads and writes that state.
-- `Card(..., {id: "viaje"})` gives the card a stable id: a later program with the same id in the same chat is the same card and continues its state, instead of starting over by code hash.
-- No loops, functions or HTML. For color use tone names (`success`, `info`…), not hex. Unknown or broken parts are simply left out.
+- `name = expr`, `$state = expr` (this card's), `@state = expr` (shared by the chat's cards). Names may be used before they are defined; a statement may span lines while a bracket is open.
+- Values: `"text"`, `12.5`, `true`, `null`, `[a, b]`, `{label: "x"}`. Operators: `+ - * / %`, comparisons, `&& || !`, `c ? a : b`. `+` joins text.
+- Helpers: `money(n, "€")` (always give the currency; comma thousands), `compact(n)`, `pct(n)`, `round(n, d)`, `sum(list)`, `avg(list)`, `len(list)`, `join(list, sep)`, `checked(items, $flags)`.
+- Actions, for `Button`, `Submit`, `Option` and `Item`: `reply("text")` sends the user's next message and locks the card, `set($x, v)`, `toggle($x)`, `reset()`, `copy("text")`, `seq(a, b)`. One press sends one message at most.
+- A bare `$var` as the whole argument binds an input to it: `Input("Time", $time)`, never `$time + ""`.
+- Tones: `success`, `warning`, `danger`, `info`, `accent`, `neutral`. Icons: `chart`, `globe`, `code`, `terminal`, `shield`, `flask`, `cube`, `branch`, `checklist`, `photo`, `audio`, `video`, `file`, `search`, `settings`, `lock`, `refresh`, `brain`, `rocket`, `chat`.
 
-## Catalog
+## Components
 
-Layout
-- `Card(title?, subtitle?, icon?, badge?, [children], {id: "viaje", theme: "neon-eva"}?)` — the root, always flat in the chat. `Surface([...])` is the same. The user picks the style in BetterUI's settings, so leave `theme` out; set it only when the user asks for a style in the chat (dark: `neon-eva`, `crystal-fantasy`, `cyberpunk`, `terminal-retro`, `nordic-frost`, `mono-ink`, `ocean-deep`, `high-contrast`; light: `anime-pastel`, `ghibli-sage`, `paper-sepia`, `bauhaus`, `rose-quartz`, `desert-sand`, `mono-ink-light`). A style of the other mode falls back to the current mode's.
-- `Section(title?, [children])`, `Columns([a, b, c])`, `Grid([items], cols)`, `Row([...])`, `Group([...])`, `Header(title, subtitle?, icon?)`, `Divider()`, `Spacer()`
-- `Tabs(["A", "B"], [contentA, contentB], $tab?)`
-- `Accordion([Panel("Title", content, "subtitle?")])`, `Disclosure("Title", content)`
-- `Kanban([["To do", ["a", "b"]], ["Done", ["c"]]], $board)` — columns whose cards move by drag/drop; the board lives in `$board`.
+`?` marks what may be left out.
 
-Content
-- `Text("…", "title|heading|muted|caption|strong|mono"?)` (also `Title("…")`, `Heading("…")`, `Caption("…")`), `Markdown("…")`, `Code("…", "ts")` (discreet copy icon copies the exact code), `Quote("…", "who")`
-- `Notice(title, body?, tone?)` — tinted callout
-- `Badge("text", tone?)`, `Status("Deploying", tone?)` (the dot blinks when the text or tone says working, running, building, deploying, loading, syncing or in progress), `Tags(["a", "b"], tone?)`
+- `Card(title?, subtitle?, icon?, badge?, [children])`, `Section(title?, [children])`, `Columns([a, b])`, `Tabs(["A", "B"], [a, b])`, `Accordion([Panel("Title", content)])`
+- `Text("…", "muted|strong|caption"?)`, `Markdown("…")`, `Code("…", "ts")`, `Notice(title, body?, tone?)`, `Badge("text", tone?)`
 - `KeyValue([["Owner", "Ana"], ["Status", "In review", "warning"]])`
-- `List("Title"?, [Item(title, subtitle?, trailing?, icon|name|imageUrl?, action?)])`
+- `List("Title"?, [Item(title, subtitle?, trailing?, icon?, action?)])`
 - `Timeline([Event(title, time?, detail?, tone?)])`, `Steps(["Plan", "Build", "Ship"], currentIndex)`
-- `Avatar("Ana Ruiz", "Design")`, `Image("https://…", "caption"?)`, `Gallery([urls], cols?)`
-- `Link("Docs", "https://…")` — an inline chip that copies the URL
-- `Sources([["Title", "https://…", "extract?"]])` — source list with domain; tapping copies the URL
-- `Rich([["plain"], ["bold", "strong"], ["link", "https://…"]])` — enriched text
-- `DiffCard("file.js", before, after)` — before/after diff (two `Code` blocks); its header copy icon copies a plain unified diff (`--- a/file`, `+++ b/file`, ` `/`-`/`+` lines), and each `Code` block copies only its side
-- `Video("https://….mp4", "title?", {poster, muted, playing, loop, volume, fit}?)`, `Carousel(["url", …], "title?")` — video (`http(s)` URL or local file inside the plugin/workspace; never `/api/...` or another scheme; poster: URL, `data:image` or plugin file); one image at a time with previous/next and dots
+- `Sources([["Title", "https://…", "extract?"]])`, `Link("Docs", "https://…")`: pressing copies the address or path
+- `Metrics([Metric(label, value, delta?, trend?, {good: "down"}?)])`: a rise is green and a fall red. **For costs, errors, waiting or anything better when it falls, add `{good: "down"}`**; `{good: "none"}` takes no side
+- `Progress(label, percent, valueText?, tone?)`
+- `LineChart(title?, labels, [Series(name, values)])`, `AreaChart(...)`, `StackedBarChart(...)`; `BarChart(title?, [["Mon", 3], ["Tue", 5]], {highlight: "Tue"}?)`
+- `DonutChart(title?, [["New", 512], ["Returning", 772]], centerText?)`, `BarList(title?, pairs)`
+- `Table(["Col", "Col"], [[cell, cell]], {highlight: "min|max|rowmin|rowmax", total: true, caption: "…"}?)`
+- `Weather(city, temperature, condition, [["Fri", 21]])`
+- `Choice(title?, [Option(title, description?, icon?, action?), "plain option"], {multi: true}?)`
+- `Suggestions(["follow-up 1", "follow-up 2"])`: 1–3 chips that send their text
+- `Form(title?, [inputs…, Actions([Submit(label, reply(…))])])` with `Input(label, $v, placeholder?, {required: true, type: "email"}?)`, `TextArea`, `Select(label, ["a", "b"], $v)`, `Segmented(label, ["a", "b"], $v)`, `Toggle(label, $v)`, `Stepper(label, $v, min, max)`, `Slider(label, $v, min, max, step)`, `Checklist(title?, ["a", "b"], $flags)`
+- `Actions([Button(label, action?, "primary|secondary|ghost|danger"?, icon?)])`
 
-Data
-- `Metrics([Metric(label, value, delta?, trend?)])` — delta like `"+12%"`/`"-3%"`, trend a number list
-- `Progress(label, percent, valueText?, tone?)`, `Ring(label, percent)`, `Gauge(label, percent)`
-- `LineChart(title?, labels, [Series(name, values)])` or `LineChart([["Mon", 3], ["Tue", 5]])`
-- `AreaChart(...)` same shapes, filled. `BarChart(title?, data, {highlight: "label"}?)` — respects each series' colour like `LineChart` (`Series(name, values, color)`)
-- `DonutChart(title?, [["New", 512], ["Returning", 772]], centerText?)`
-- `BarList(title?, pairs)` ranked bars, `ShareBar(pairs)` one stacked bar, `Sparkline(values)`
-- `StackedBarChart(title?, labels, [Series(name, values)])`, `FunnelChart(title?, [["Visits", 1000], ["Signups", 300]])`, `ScatterChart(title?, [Series("A", [[x, y], …])])`, `Heatmap(title?, rows, columns, [[values]])` — labels and legends are native text, not SVG text
-- `Table(["Col", "Col"], [[cell, cell], …], {striped, compact, total, highlight, caption}?)` — options: `striped` zebra rows, `compact` tighter rows, `total` styles the last row as a total, `highlight: "min"|"max"` marks the best value per column and `"rowmin"|"rowmax"` the best per row (e.g. the cheapest provider), `caption` adds a source/note line under the table. Fills the card width; at most 4 columns, cells ≤ 25 characters (otherwise fewer columns, or `KeyValue`); numbers right-align; cells may be `Badge(...)`
-- `DataTable(columns, rows, {search: true, sort: true, pageSize: 10})` — same look as `Table` (its only options are `search`, `sort` and `pageSize`), plus a search field, sorting by tapping a header, pagination and a discreet **Copy CSV** button in the footer, all in local state. Copy CSV copies the header and every filtered/sorted row (all pages, not just the current one) as CRLF CSV with standard quoting
-- `ProductCard(name, image, price, rating?, action?)`, `Ticker(symbol, price, change, [trend])`, `Weather(city, temperature, condition, [["Fri", 21], …])`
-
-Actions and input
-- `Choice(title?, [Option(title, description?, icon?, action?), "plain option"], {multi: true}?)` — pick-one cards; sends the title unless an action is given. With `{multi: true}` several options can be marked and its Send button sends the chosen titles joined by `", "` (option actions are ignored in that mode)
-- `Suggestions(["follow-up 1", "follow-up 2"])` — chips that send their text
-- `Actions([Button(label, action?, "primary|secondary|ghost|danger"?, icon?)])`, `Submit(label, action)`
-- `Form(title?, [inputs…, Actions([Submit(...)])])`
-- `Wizard(title, [Step("Step", [children]), …], $step, finalAction)` — Steps header, only the current step is shown, Previous/Next buttons; it validates the current step's fields before advancing and the final button on the last step runs `finalAction`. `Step(...)` without children stays as today (a single visual step).
-- `Input(label, $var, placeholder?)`, `TextArea(label, $var, placeholder?)`
-- `Select(label, ["a", "b"], $var)`, `Segmented(label?, ["Week", "Month"], $var)`, `Radio(label, options, $var)`
-- `Toggle(label, $var, description?)`, `Checkbox(label, $var, description?)`, `Stepper(label, $var, min, max, step?)`
-- `Slider(label, $var, min?, max?, step?, {showValue: true, size: "small"|"normal"|"large"}?)` — bound slider (defaults 0–100, step 1); moving it updates the view live, while `$var`/`@var` is written only when the drag or key step commits (on release). Use it for amounts, percentages and ranges instead of a list of buttons. Example: `Slider("Savings", $percent, 0, 100, 5)`
-- `Checklist(title?, ["a", "b"], $flags?)`
-- `MultiSelect(label, ["a", "b", "c"], $list, {min: 1, max: 2})` — checkboxes that store the chosen values in `$list`, with a summary in chips
-- Validation: a final map on `Input`/`TextArea`/`Select`/`Stepper`: `{required: true, type: "email"|"url"|"number"|"password"|"search"|"hhmm", min, max, minLen, maxLen}`, e.g. `Input("Email", $email, "name@example.com", {required: true, type: "email"})`, `Select("Plan", ["Free", "Pro"], $plan, {required: true})`, `Stepper("People", $n, 1, 12, {required: true})`. An invalid `Input`/`TextArea` is marked invalid, and every invalid field shows a danger caption below it, shown only after the field is touched or Submit is pressed. Inside a `Form`, `Submit` stays disabled while required fields are empty or invalid; pressing it with errors marks every field and sends nothing.
-- `type: "password"` masks the entry (`secure`) and that state is not saved; `type: "search"` adds a magnifier icon and clear; `type: "number"` requires a number.
-- Once the card is locked (answered in `once` mode), every control — `Toggle`, `Checkbox`, `Radio`, `Stepper`, `Slider`, `Checklist`, `Input`, `Kanban`, `ProductCard` and the rest — is disabled. `Tabs` stay switchable, to read the card.
-- Aliases: `Callout`/`Alert` = `Notice`, `Chips` = `Tags`, `Facts` = `KeyValue`, `Stat`/`Stats` = `Metric`/`Metrics`, `Meter` = `Progress`, `Donut`/`PieChart` = `DonutChart`, `ColumnChart` = `BarChart`, `Options`/`OptionList` = `Choice`, `FollowUps` = `Suggestions`, `TextField` = `Input`, `Switch` = `Toggle`, `RadioGroup` = `Radio`, `Board` = `Kanban`, `Stack` = `Group`, `Comparison(pairs)` = `KeyValue` of label/value pairs.
-
-Tones: `success`, `warning`, `danger`, `info`, `accent`, `neutral` (also `done`, `pending`, `error`, `risk`…).
-Icons (optional): `chart`, `globe`, `code`, `terminal`, `shield`, `flask`, `cube`, `branch`, `checklist`, `photo`, `audio`, `video`, `file`, `search`, `settings`, `lock`, `refresh`, `brain`, `rocket`, `chat`.
-
-## Card actions (host-added, not model syntax)
-
-Never emit these from a program; the host draws them under every finished card (not while streaming, and not inside the expand dialog), in the same discreet `ghost-muted` small style:
-
-- **Expand** — opens the very same card, with its state, in a large native dialog.
-- **Pin / Unpin** — saves or removes a snapshot of the card in the global Saved store (title, kind, code, public `$vars`, theme, session, `createdAt`; secret/password state is never saved). Re-pinning the same card+code does not duplicate it.
-- **Copy program** — the export path: copies the whole program in its hidden-comment transport (`<!--betterui … -->`), ready to paste into another chat.
-
-The **Saved** panel (command/menu; title "Saved"/"Guardadas") lists those snapshots across chats with search, and each row can be opened read-only in the expand dialog, copied as a program, or deleted. The panel also opens **Import**: paste a program as a hidden comment, a ```ui``` fence or raw code, preview it locked, and Save it into Guardadas; an invalid program is rejected with a message and saves nothing. `Code`, `DiffCard` and DataTable's Copy CSV use the same clipboard path.
+Anything else (wizard, multi-select, validation, data table, kanban, funnel, scatter, heatmap, diff, video, gallery, product, ticker, themes, stable card ids, every helper) is in `CATALOG.md`, in this skill's folder: read it only when you need one of those.
 
 ## Patterns
 
-Decision:
+Choice:
 <!--betterui
 root = Card("Pick a deployment strategy", "~2k rps, 3 replicas", [opts])
 opts = Choice([Option("Canary", "5% first, watch errors 15 min", "flask"), Option("Blue-green", "Instant rollback, 2× capacity", "refresh"), Option("Rolling", "One pod at a time", "cube")])
@@ -157,109 +93,20 @@ opts = Choice([Option("Canary", "5% first, watch errors 15 min", "flask"), Optio
 
 Form whose answer comes back as text:
 <!--betterui
-root = Card("Book a table", [form])
-$guests = 2
-$time = "20:00"
-form = Form([Stepper("Guests", $guests, 1, 12), Segmented("Time", ["19:00", "20:00", "21:30"], $time), Actions([Submit("Request", reply("Book for " + $guests + " at " + $time))])])
--->
-
-Status:
-<!--betterui
-root = Card("Release 2.4", "Tuesday's train", "rocket", [facts, steps])
-facts = KeyValue([["Status", "In review", "warning"], ["Owner", "Ana Ruiz"]])
-steps = Steps(["Freeze", "QA", "Staging", "Production"], 2)
--->
-
-Research verdict (the prose is only: "**Yes, the M4 Air is enough for your use.** It beats the M3 in single-core and battery; the Pro only wins in long renders."):
-<!--betterui
-root = Card("MacBook Air M4 vs Pro M4", "For coding + light video", [verdict, facts, bench, src])
-verdict = Notice("Pick the Air", "Same chip for your workloads; €700 cheaper", "success")
-facts = KeyValue([["Battery", "18 h vs 22 h"], ["Fan", "None vs active"], ["Price difference", "€700", "warning"]])
-bench = BarList("Multi-core score (example)", [["Pro M4", 15200], ["Air M4", 14600], ["Air M3", 12100]])
-src = Sources([["Benchmarks", "https://example.com/bench"], ["Battery test", "https://example.com/battery"]])
--->
-
-Comparison (prose: "**The 2nd option is the cheapest per month.**"):
-<!--betterui
-root = Card("Mobile plans", "Monthly, with VAT (example)", [t])
-t = Table(["Plan", "Data", "Price"], [["Basic", "10 GB", "€9"], ["Plus", "50 GB", Badge("€15", "success")], ["Max", "Unlimited", "€25"]])
--->
-
-Form with a slider:
-<!--betterui
-root = Card("Monthly budget", [form])
-$percent = 30
-form = Form([Slider("Savings", $percent, 0, 100, 5), Actions([Submit("Save", reply("Save " + $percent + "% of income"))])])
--->
-
-Generated media / audio (keep the file paths in short prose only if Rune's native player needs them; do not repeat long descriptions or specs in both prose and card):
-<!--betterui
-root = Card("Fish Audio S3 Pro · 2 samples", "128 kbps · 44.1 kHz (example)", "audio", [stats, files, next])
-stats = Metrics([Metric("Cost", "$0", null, "free tier"), Metric("Samples", 2, null, "40.7 s total")])
-files = List([Item("Verity · hard text", "Date, time, order ID, decimal price, email and phone", "29.9 s", "audio", copy("samples/verity-hardtext.mp3")), Item("Felix · directions", "[surprised], [laughing], whisper and emphasis tags", "10.8 s", "audio", copy("samples/felix-directions.mp3"))])
-next = Suggestions(["Try paid s3-pro", "Try drama-3"])
--->
-
-Keep cards focused: one `Card` root, 2–5 blocks inside, and one clear next step.
-
-## Common syntax errors
-
-Broken parts are left out silently and the rest still renders: if a piece is missing, check that line first.
-
-- One statement per line, no `;`. A line that is not `name = expr`, `$state = expr` or `@state = expr` is dropped.
-- Close every quote. No comments inside lists or expressions: `//` cuts the rest of the expression (URLs are safe only inside quotes); escape inner quotes with `\"`.
-- Literals are lowercase: `true`/`false`/`null`. `True` (or any mistyped name) resolves to empty, with no error shown.
-- Catalog names are CamelCase only. An unknown or lowercase component or helper (`text(...)`) is silently omitted — check the name before the data.
-- Define each name once, and `root` exactly once. A duplicated plain name keeps the last value; a duplicated `$state` keeps the first complete one. Without `root`, the first component found is drawn.
-- Write decimals in code with a point (`12.5`); a comma separates arguments and items. Division by zero silently gives `0`, so a sudden `0` or x10 jump may be coercion, not data.
-- The binding must be the bare `$var`/`@var` as the whole argument: `Input("Time", $time)`, never `Input("Time", $time + "")`. Operations or ternaries lose the binding, and an unbound `Input` sends its text at once instead of filling a field.
-
-## Conversation examples
-
-Several turns, cards and prose together (a user message marked "from card" is the card's reply):
-
-Decision — the click sends only the title:
-User: I need to deploy the API without downtime. What should I do?
-Assistant: Three real options; pick one:
-<!--betterui
-root = Card("Deployment strategy", "Choose one option", "rocket", [pick])
-pick = Choice([Option("Canary", "5% first, watch errors for 15 min", "flask"), Option("Blue-green", "Instant rollback, 2x capacity", "refresh"), Option("Rolling", "One pod at a time", "cube")])
--->
-User (from card): Canary
-Assistant: Perfect, Canary. I will prepare the 5% and watch errors; I have not deployed anything yet.
-<!--betterui
-root = Card("Canary at 5%", "Next step", "flask", [s])
-s = Suggestions(["Run the 5% canary", "Show me the rollback plan"])
--->
-
-Form — the model builds the message in `reply`:
-User: Book a table for Friday, there are 4 of us, around 20:00.
-Assistant: Adjust people and time, then press Request booking:
-<!--betterui
 root = Card("Friday booking", [form])
 $people = 4
 $time = "20:00"
 form = Form([Stepper("People", $people, 1, 12), Segmented("Time", ["19:30", "20:00", "20:30"], $time), Actions([Submit("Request booking", reply("Booking request for Friday: " + $people + " people at " + $time))])])
 -->
-User (from card): Booking request for Friday: 4 people at 20:00
-Assistant: Request received; this is not a confirmed booking yet.
+
+Research verdict:
 <!--betterui
-root = Card("Booking requested", "Pending confirmation", "checklist", [facts])
-facts = KeyValue([["People", "4"], ["Friday time", "20:00"], ["Status", "Pending", "warning"]])
+root = Card("MacBook Air M4 vs Pro M4", "For coding + light video", [verdict, facts, src])
+verdict = Notice("Pick the Air", "Same chip for your workloads; €700 cheaper", "success")
+facts = KeyValue([["Battery", "18 h vs 22 h"], ["Fan", "None vs active"], ["Price difference", "€700", "warning"]])
+src = Sources([["Benchmarks", "https://example.com/bench"], ["Battery test", "https://example.com/battery"]])
 -->
 
-Data, then a drill-down — a new card, not the previous one repeated:
-User: How did this week's sales go?
-Assistant: A solid week, with a Friday peak:
-<!--betterui
-root = Card("This week's sales", "Monday to Sunday", "chart", [m, g, s])
-m = Metrics([Metric("Sales", money(48210), "+12%"), Metric("Orders", 1284, "+5%")])
-g = BarChart("By day", [["Mon", 52], ["Tue", 61], ["Fri", 81], ["Sun", 74]])
-s = Suggestions(["Which category led on Friday?"])
--->
-User (from card): Which category led on Friday?
-Assistant: Audio led; here is the detail:
-<!--betterui
-root = Card("Friday by category", [b])
-b = BarList("Category", [["Audio", 18200], ["Home", 12400], ["Sports", 9100]])
--->
+## Before you send
+
+Close every quote and bracket: a statement that can't be read is left out, and the user sees that a part is missing. No `;`, no `//` inside expressions, inner quotes as `\"`, never `-->` inside a text (write `→`). Names are CamelCase exactly as above; an unknown one draws nothing. `root` exactly once.
