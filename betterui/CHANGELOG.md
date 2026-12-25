@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.9.1 - 2026-12-25
+
+- **Cards no longer go missing in the first answer of a chat.** With the board or the reactions on, a notice with their
+  instructions can land in the middle of an answer, and the card written after it was not drawn.
+- **The board no longer comes back empty** after opening Settings, reloading the plugin or looking at something else: the finished
+  drawing is painted again when it returns to view.
+
 ## 0.9.0 - 2026-12-25
 
 - **The board.** Ask for a drawing and the agent makes it in coloured chalk over the composer: black board on dark themes,

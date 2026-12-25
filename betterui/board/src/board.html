@@ -117,6 +117,12 @@ function paint(){vx.setTransform(1,0,0,1,0,0);vx.globalAlpha=1;vx.drawImage(boar
 view.addEventListener("wheel",e=>{e.preventDefault();if(!world)return;free=true;const k=clamp(cam.k*Math.exp(-e.deltaY*.0015),.2,3),wx=cam.x+e.offsetX/cam.k,wy=cam.y+e.offsetY/cam.k;cam={k,x:wx-e.offsetX/k,y:wy-e.offsetY/k};paint()},{passive:false});
 let drag=null;view.addEventListener("pointerdown",e=>{drag=[e.clientX,e.clientY];view.setPointerCapture(e.pointerId)});view.addEventListener("pointermove",e=>{if(!drag||!world)return;free=true;cam.x-=(e.clientX-drag[0])/cam.k;cam.y-=(e.clientY-drag[1])/cam.k;drag=[e.clientX,e.clientY];paint()});view.addEventListener("pointerup",()=>drag=null);view.addEventListener("dblclick",()=>{free=false;loop()});
 addEventListener("resize",resize);resize();
+// Out of sight (Settings open, another chat) the app throws the last picture away and waits for a new one, and a finished
+// drawing never makes one: the board came back empty. So it is painted again on return, a few times, as the app may still be
+// opening it. Not every host says that the page is back: a frame that took long to come says so too.
+let waking=0;function wake(){const now=performance.now();if(now-waking<250)return;waking=now;for(const ms of[0,120,400,1000])setTimeout(()=>requestAnimationFrame(()=>{if(!job&&!eraser)paint()}),ms)}
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)wake()});
+(function watch(){const asked=performance.now();requestAnimationFrame(()=>{if(performance.now()-asked>400)wake();setTimeout(watch,500)})})();
 const tell=m=>{try{window.opencode&&window.opencode.postMessage(m)}catch(e){}};let lastPic=null;
 document.getElementById("t").addEventListener("click",e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.do==="again"){if(lastPic)draw(lastPic,{})}else tell({type:b.dataset.do})});
 function look(m){if(!CHALKS[m]||m===mode)return false;mode=m;CHALK=CHALKS[m];document.documentElement.style.setProperty("--i",m==="light"?"#26241f":"#f3efe4");document.body.style.background=BOARDS[m].a[1];resize();return true}

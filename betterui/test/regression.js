@@ -135,6 +135,18 @@ const items = (list) => list.map((m) => ({ id: m.id, kind: m.type, text: JSON.st
     list = [user("u2"), reply("a1", 'root = Card("Late", [Text("came last")])'), user("u1")]; gen++;
     ok(has(footer(s, "a1"), "came last"), "B6: a turn still running when the next prompt is queued keeps being read");
   });
+  await test("B6 notice", async () => {
+    // Told its instructions in the middle of a turn: the host still draws one footer, on the turn's first message.
+    const card = (t) => 'root = Card("' + t + '", [Text("' + t + ' here")])', notice = (id) => ({ id, type: "system", content: [{ type: "text", text: "Instructions updated" }] });
+    const load = (list) => loadPlugin({ resource: () => ({ status: "ready", generation: 1, items: items(list), json: {} }) });
+    let s = load([reply("a2", card("Second")), notice("n1"), reply("a1"), user("u1")]);
+    ok(has(footer(s, "a1", null, { steps: 2 }), "Second here"), "B6: a notice inside a turn does not hide its card");
+    s = load([reply("a2", card("Second")), notice("n1"), reply("a1", card("First")), user("u1")]);
+    const one = footer(s, "a1"), two = footer(s, "a2");
+    ok(has(one, "First here") && !has(one, "Second here") && has(two, "Second here"), "B6: a notice that starts a turn of its own still does");
+    s = load([reply("a3", card("Third")), user("u2"), reply("a2"), notice("n1"), reply("a1"), user("u1")]);
+    ok(!has(footer(s, "a1", null, { steps: 9 }), "Third here"), "B6: and the user's next message always ends the turn");
+  });
   await test("B7", async () => {
     const s = loadPlugin(); const code = 'root = Card("S", [Button("Hide", set($e, false)), $e ? Input("Mail", $m, "", {required: true}) : null, Submit("Send it", reply("done"))])\n$e = true\n$m = ""';
     const send = () => [...walk(block(s, code))].filter((n) => n.__node === "button" || n.__node === "frame" || n.__node === "row" || n.__node === "box").filter((n) => has(n, "Send it")).map(propsOf).filter((p) => p.disabled !== undefined || p.onPress).pop() || {}; send();

@@ -47,7 +47,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Sessions = svc("Sessions");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.9.0", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.9.1", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   const blocks = new Map();
@@ -1295,7 +1295,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const starts = row.kind === "user" || row.kind === "system" || row.kind === "shell";
     let programs = NONE;
     if (!starts && /betterui|<!--pizarra|```+[ \t]*ui/i.test(row.text)) { try { programs = programsIn(Board.textOf(JSON.parse(row.text))); } catch (e) { warn("message", e); } }
-    return { id: row.id, starts, programs };
+    return { id: row.id, starts, notice: row.kind === "system", step: row.kind === "assistant", programs };
   }
   // The newest page over what is known: the older messages stay when the two overlap.
   function takeNewest(log, res) {
@@ -1356,8 +1356,14 @@ module.exports = plugin.defineWindow((ctx) => {
     // on the turn's first assistant message here. Collect from the message Rune chose towards
     // newer messages (where the reply with the program sits) instead of dropping the card.
 
-    let to = at;
-    while (to > 0 && !log.list[to - 1].starts) to--;
+    // Other times the notice sits inside the turn (the first one of a chat, when the model loads a skill): Rune keeps
+    // one footer, on the message before the notice. Its count of steps says that the turn goes on after it.
+    let to = at, left = (Number(props.steps) || 0) - 1;
+    for (; to > 0; to--) {
+      const e = log.list[to - 1];
+      if (e.starts && !(e.notice && left > 0)) break;
+      if (e.step) left--;
+    }
     const out = [];
     for (let i = at; i >= to; i--) for (const p of log.list[i].programs) out.push(p);
     // Kept once nothing can add to it: an answer read before the turn ended may lack its last text.
