@@ -1,0 +1,32 @@
+{
+  "name": "rune-betterui",
+  "version": "0.10.0",
+  "description": "Interactive cards, charts, tables, forms and choices for OpenCode Rune replies.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anak1n-twelf/rune-betterui.git"
+  },
+  "exports": {
+    ".": "./betterui/server/index.ts",
+    "./gui-experimental": "./betterui/plugin.toml"
+  },
+  "files": [
+    "betterui/plugin.toml",
+    "betterui/*.js",
+    "betterui/board/index.js",
+    "betterui/board/page.js",
+    "betterui/board/NOTICE",
+    "betterui/board/LICENSE-Excalifont",
+    "betterui/board/LICENSE-engine",
+    "betterui/locales",
+    "betterui/emoji",
+    "betterui/server/index.ts",
+    "betterui/server/package.json",
+    "betterui/LICENSE",
+    "betterui/PRIVACY.md"
+  ],
+  "dependencies": {
+    "@opencode/plugin": "latest"
+  }
+}
