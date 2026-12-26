@@ -74,7 +74,9 @@ function strokesOf(p){const st=p.stroke&&(CHALK[p.stroke[0]]||CHALK.ink),fl=p.fi
 // ---- time
 function reach(p){if(p.points){const X=p.points.map(q=>q[0]),Y=p.points.map(q=>q[1]);return[Math.min(...X),Math.min(...Y),Math.max(...X),Math.max(...Y)]}return[p.x,p.y,p.x+p.w,p.y+p.h]}
 // Says so once the chalk is on screen: a few frames later, so that the picture has reached the app.
-function shownYet(o){if(!o.key)return;const t=performance.now(),at=[Math.round(t-(o.t||t))];let n=0;const k=()=>{at.push(Math.round(performance.now()-t));if(++n>2)tell({type:"inked",key:o.key,ms:Math.round(performance.now()-t),took:o.took,at:at.join(" ")});else requestAnimationFrame(k)};requestAnimationFrame(k)}
+function shownYet(o){if(!o.key)return;const t=performance.now(),at=[Math.round(t-(o.t||t))];let n=0,said=false;const say=late=>{if(said)return;said=true;tell({type:"inked",key:o.key,ms:Math.round(performance.now()-t),took:o.took,at:at.join(" "),late})},k=()=>{at.push(Math.round(performance.now()-t));if(++n>2)say(false);else requestAnimationFrame(k)};requestAnimationFrame(k);
+  // Folded away the app may give the page no frames at all, and it only unfolds it when told: so tell it anyway.
+  setTimeout(()=>say(true),1200)}
 // What belongs together is drawn by one hand; several hands work at once, each taking the next thing.
 function unitsOf(parts){const out=[];let last=null;for(const p of parts.slice().sort((a,b)=>a.stage-b.stage)){const id=p.group&&p.group+"/"+p.stage,s=strokesOf(p);if(id&&last&&last.id===id)last.s.push(...s);else out.push(last={id,s})}return out.filter(u=>u.s.length)}
 const cost=s=>s.len*(s.w>8?.45:1)+6;
@@ -136,5 +138,5 @@ addEventListener("opencode:message",e=>hear(e.detail));window.board=hear;
 document.fonts.load("20px Hand").then(async()=>{const rest=ms=>new Promise(r=>setTimeout(r,ms)),try1="title Abc dé\nsub e\nrow\n  zone z brain blue: Z\n    card a zap: A | b\n    data b: B\n  steps\n    card c rocket: C\n    card d: D\na -> b: 1 x\nb --> c: 2 y\ncallout a: hm\nkey k";
   // a dress rehearsal nobody sees: the first use of every effect is slow on the graphics card
   for(let i=0;i<3;i++)laid(try1);if(!heard){heading(laid("title Abc dé"),{});await rest(120)}if(!heard){draw(laid(try1),{seconds:.2});await rest(260)}if(!heard){eraser=null;job=null;heading(laid("title Fgh ñ"),{});await rest(90)}
-  if(!heard){world=job=eraser=null;specks=[];resize()}let n=0;const k=setInterval(()=>{if(heard||++n>600)clearInterval(k);else tell({type:"ready",n})},100)});
+  if(!heard){world=job=eraser=null;specks=[];resize()}let n=0;const id=Math.random().toString(36).slice(2),k=setInterval(()=>{if(heard)clearInterval(k);else if(++n<600||n%20===0)tell({type:"ready",n,id})},100)});
 </script></body></html>

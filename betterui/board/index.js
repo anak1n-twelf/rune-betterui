@@ -68,7 +68,7 @@ exports.mount = (ctx, deps) => {
   const words = () => ({ again: t("boardAgain"), size: t("boardSize"), close: t("close") });
   const seen = new Map();      // session -> { n, script, head, old, live, closed, looked }
   let marked = "";
-  let embed = null, making = false, lost = false, tries = 0, ready = false, routed = null, holder = null, sent = "", inked = "", serial = 0;
+  let embed = null, making = false, lost = false, tries = 0, ready = false, routed = null, holder = null, sent = "", inked = "", serial = 0, page;
 
   // ---- what the agent has drawn
   const arrows = (t) => t.replace(/~~?>/g, "-->"); // "-->" would close the comment
@@ -165,11 +165,30 @@ exports.mount = (ctx, deps) => {
     if (it.script) it.live = false;
     sent = what; holder = sid; note("post " + m.type); post(m);
   }
+  // Nothing says whether a message reached the page: it may be asleep, or have been started again by the browser. While
+  // a drawing has no chalk it is handed over once more, then the page is made anew, and then the button is free again.
+  function guard(sid, it) {
+    const key = keyOf(sid, it);
+    if (it.guard || it.stuck || it.closed || !it.script || inked === key) return;
+    it.guard = later(ready ? 4 : 12, () => {
+      it.guard = false;
+      if (seen.get(sid) !== it || it.closed || routed !== sid || inked === key || !isOn()) return;
+      it.miss = (it.miss || 0) + 1; it.live = true; warn("no chalk", "try " + it.miss + (ready ? "" : ", no page"));
+      if (it.miss === 1 && ready) sent = "";
+      else if (it.miss <= 2 && embed) { drop(); task.spawn(make); }
+      else { it.stuck = true; if (it.asked && deps.say) deps.say(false, t("boardFailed")); it.asked = false; }
+      changed.Fire();
+    });
+  }
+  function drop() {
+    if (embed) try { Embeds.Close(embed); } catch (e) { warn("close", e); }
+    embed = null; ready = lost = false; tries = 0; sent = inked = marked = ""; holder = null;
+  }
   const answers = () => Embeds.Message && Embeds.Message.Connect((id, m) => {
     if (!m || id !== embed) return;
     const it = routed && seen.get(routed);
-    if (m.type === "ready") { if (ready) return; note("ready " + m.n); ready = true; sent = marked = ""; post({ type: "mode", mode: mode(), pace: speed(), words: words() }); changed.Fire(); }
-    else if (m.type === "inked") { note("inked " + m.ms + " ms, laid out in " + m.took + ", steps " + m.at); inked = m.key; changed.Fire(); }
+    if (m.type === "ready") { if (ready && m.id === page) return; if (ready) { inked = ""; holder = null; if (it) it.live = true; } note("ready " + m.n); page = m.id; ready = true; sent = marked = ""; post({ type: "mode", mode: mode(), pace: speed(), words: words() }); changed.Fire(); }
+    else if (m.type === "inked") { note("inked " + m.ms + " ms, laid out in " + m.took + ", steps " + m.at + (m.late ? ", no frames" : "")); inked = m.key; if (m.late) warn("page", "no frames while folded"); if (it) { it.stuck = false; it.miss = 0; } changed.Fire(); }
     else if (m.type === "done") note("done " + m.ms + " ms, " + m.frames + " frames, worst " + m.worst);
     else if (m.type === "fail") { warn("drawing", m.error); note("fail " + m.error); if (it && keyOf(routed, it) === m.key) { it.closed = true; changed.Fire(); } }
     else if (m.type === "close" && it) { it.closed = true; inked = ""; changed.Fire(); }
@@ -207,9 +226,7 @@ exports.mount = (ctx, deps) => {
   }
   function stop() {
     for (const c of links || []) try { if (c && c.Disconnect) c.Disconnect(); } catch (e) { }
-    links = null; drafts.clear(); seen.clear();
-    if (embed) try { Embeds.Close(embed); } catch (e) { warn("close", e); }
-    embed = null; ready = lost = false; tries = 0; sent = inked = marked = ""; holder = null;
+    links = null; drafts.clear(); seen.clear(); drop();
   }
   function turn(to) { try { on.Set(to === true); } catch (e) { warn("store", e); } to === true ? start() : stop(); changed.Fire(); }
   // Puts one drawing of the chat on the board, drawn again, and turns the board on if it was off.
@@ -220,7 +237,7 @@ exports.mount = (ctx, deps) => {
     if (!embed) { tries = 0; task.spawn(make); }
     changed.Fire();
   }
-  const showing = (sid, code) => { const it = seen.get(sid); return isOn() && !lost && !!it && !it.closed && it.script === arrows(code); };
+  const showing = (sid, code) => { const it = seen.get(sid); return isOn() && !lost && !!it && !it.closed && !it.stuck && it.script === arrows(code); };
   // Picked but without chalk yet: the browser is starting.
   const waiting = (sid, code) => showing(sid, code) && !inked.startsWith(sid + "|");
   start();
@@ -233,6 +250,7 @@ exports.mount = (ctx, deps) => {
     if (!links) task.spawn(start);
     routed = sid;
     const it = follow(sid);
+    if (it) guard(sid, it);
     if (!embed) return null;
     if (it) push(sid, it);
     // The save button is a tick while this drawing is among the saved ones, also when it is removed over there.

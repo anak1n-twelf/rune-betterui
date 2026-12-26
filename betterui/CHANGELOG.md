@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.9.3 - 2026-12-25
+
+- **The board no longer waits forever for its first chalk.** Folded away, the page could be left without frames, and it
+  only unfolds once there is chalk to see. It now says so anyway. A drawing that gets no answer is sent again, then the
+  page is made anew, and if that fails too the button can be pressed again.
+
 ## 0.9.2 - 2026-12-25
 
 - **`KeyValue` with long values no longer runs over its labels.** A value that is a sentence wraps in a column of its own,
