@@ -58,8 +58,21 @@ const inPoly=(x,y,P)=>{let c=false;for(let i=0,j=P.length-1;i<P.length;j=i++)if(
 function shade(P,color,alpha,gap,wide){let a=1e9,b=1e9,c=-1e9,d=-1e9;for(const p of P){a=Math.min(a,p[0]);b=Math.min(b,p[1]);c=Math.max(c,p[0]);d=Math.max(d,p[1])}
   const pts=[],run=[];const s=.55;let flip=false;for(let t=a-(d-b)*s;t<c;t+=gap){let on=null,last=null;for(let y=b+2;y<=d-2;y+=2){const x=t+(d-y)*s,i=inPoly(x,y,P);if(i){on=on||[x,y];last=[x,y]}}if(on&&last&&Math.abs(on[1]-last[1])>2){run.push(flip?[last,on]:[on,last]);flip=!flip}}
   for(const r of run)pts.push(r);const parts=pts.map(r=>path(r,color,wide,{alpha,wob:.8}));return parts}
-function wordStrokes(p){const color=CHALK[p.tone]||CHALK.ink,lh=p.h/p.rows.length,out=[];p.rows.forEach((row,r)=>{const m=world.raw.x;m.font=`${p.size}px Hand`;const cx=p.x+p.w/2,cy=p.y+p.h/2,co=Math.cos(p.turn||0),si=Math.sin(p.turn||0),spin=(x,y)=>[cx+(x-cx)*co-(y-cy)*si,cy+(x-cx)*si+(y-cy)*co];const full=m.measureText(row).width,x0=p.align==="center"?p.x+(p.w-full)/2:p.align==="right"?p.x+p.w-full:p.x,y0=p.y+lh*r+lh*.5+p.size*.35;let i=0;
-  out.push({len:full*1.1,color,w:2,step(d){const x=world.raw.x;const upto=d/1.1;while(i<row.length&&(m.font=`${p.size}px Hand`,m.measureText(row.slice(0,i+1)).width)<=upto+.5){const at=m.measureText(row.slice(0,i)).width;for(const[l,al,dx]of[[world.dust,.12,.8],[world.text,1,0],[world.text,.6,.35]]){l.x.font=m.font;l.x.globalAlpha=al;l.x.fillStyle=color;const[X,Y]=spin(x0+at+dx,y0+(rnd()-.5)*.6);l.x.save();l.x.translate(X,Y);l.x.rotate(p.turn||0);l.x.fillText(row[i],0,0);l.x.restore()}const z=p.size,[X,Y]=spin(x0+at+z*.6,y0-z*.35),R=p.turn?z*1.4:0;touch(X-Math.max(z,R),Y-Math.max(z*.95,R),X+Math.max(z,R),Y+Math.max(z*.95,R));i++}return spin(x0+Math.min(upto,full),y0-p.size*.3+Math.sin(d/5)*p.size*.28)}})});return out}
+// Characters of right-to-left scripts (letters, marks and their presentation forms): they pick the side a block is written from; the browser shapes and orders each row itself.
+const RTL=/[\u0590-\u08FF\uFB1D-\uFDFF\uFE70-\uFEFF\u{10840}-\u{1085F}\u{108E0}-\u{108FF}\u{10900}-\u{1091F}\u{10920}-\u{1093F}\u{10980}-\u{109FF}\u{10A00}-\u{10BAF}\u{10C00}-\u{10C4F}\u{10C80}-\u{10CFF}\u{10D00}-\u{10D8F}\u{10E80}-\u{10EFF}\u{10F00}-\u{10FDF}\u{10FE0}-\u{10FFF}\u{1E800}-\u{1E8DF}\u{1E900}-\u{1E95F}\u{1EE00}-\u{1EEFF}]/u;
+const STRONG_LETTER=/\p{L}/u;
+// Paragraph direction of a block of plain text: the side with more strong letters wins and ties go to the first one; with no letters, any RTL character keeps it right-to-left. So an Arabic heading that opens with a Latin token still reads from the right, while an English sentence quoting one Arabic word stays left-to-right.
+function dirOf(s){let rtl=0,ltr=0,first="";for(const ch of s)if(STRONG_LETTER.test(ch)){if(RTL.test(ch)){rtl++;first=first||"rtl"}else{ltr++;first=first||"ltr"}}return rtl>ltr?"rtl":ltr>rtl?"ltr":first||(RTL.test(s)?"rtl":"ltr")}
+function wordStrokes(p){const color=CHALK[p.tone]||CHALK.ink,lh=p.h/p.rows.length,out=[],dir=dirOf(p.rows.join(" ")),rtl=dir==="rtl";p.rows.forEach((row,r)=>{
+  const z=p.size,font=`${z}px Hand`,m=world.raw.x;m.font=font;
+  const cx=p.x+p.w/2,cy=p.y+p.h/2,co=Math.cos(p.turn||0),si=Math.sin(p.turn||0),spin=(x,y)=>[cx+(x-cx)*co-(y-cy)*si,cy+(x-cx)*si+(y-cy)*co];
+  const full=m.measureText(row).width,x0=p.align==="center"?p.x+(p.w-full)/2:p.align==="right"?p.x+p.w-full:p.x,y0=p.y+lh*r+lh*.5+z*.35,pad=Math.max(1.5,z*.05);
+  let edge=-pad;
+  out.push({len:full*1.1,color,w:2,step(d){const upto=Math.min(full,d/1.1),lead=Math.min(full+pad,upto+pad);
+    if(lead>edge+.01){const a=rtl?x0+full-lead:x0+edge,b=rtl?x0+full-edge:x0+lead;
+      for(const[l,al,dx]of[[world.dust,.12,.8],[world.text,1,0],[world.text,.6,.35]]){const x=l.x;x.save();x.globalAlpha=al;x.fillStyle=color;x.font=font;x.direction=dir;x.textAlign="left";x.translate(cx,cy);x.rotate(p.turn||0);x.translate(-cx,-cy);x.beginPath();x.rect(a,y0-z*2,b-a,z*4);x.clip();x.fillText(row,x0+dx,y0);x.restore()}
+      const q=[a-2,b+2].flatMap(X=>[y0-z*1.1,y0+z*.5].map(Y=>spin(X,Y))),X=q.map(v=>v[0]),Y=q.map(v=>v[1]);touch(Math.min(...X),Math.min(...Y),Math.max(...X),Math.max(...Y));edge=lead}
+    return spin(rtl?x0+full-upto:x0+upto,y0-z*.3+Math.sin(d/5)*z*.28)}})});return out}
 function strokesOf(p){const st=p.stroke&&(CHALK[p.stroke[0]]||CHALK.ink),fl=p.fill&&(CHALK[p.fill[0]]||CHALK.ink),sw=Math.max(1.8,(p.sw||2)*1.12),out=[];
   if(p.k==="text")return wordStrokes(p.group==="key"?{...p,tone:"pen"}:p);
   if(p.group==="key"&&p.k==="line"){const[a,b,c,d]=reach(p);return[path([[a+12,d+2],[(a+c)/2,d+5],[c-14,d+1]],CHALK.pen,3),path([[a+60,d+9],[(a+c)/2,d+10],[c-70,d+7]],CHALK.pen,2)]}

@@ -1,0 +1,8 @@
+# they should see: right-to-left rows start at the right, letters stay joined and mixed numbers stay in place
+title من اليمين إلى اليسار: RTL
+sub עברית, العربية, 1234 and English together
+row
+  card a sticky-note teal: بطاقة | ١٢٣٤٥٦ | 123456
+  card b shield blue: כרטיס | ١٢٣٤٥٦ | 123456
+  say c message-circle: فقاعة كلام | שלום
+key اقرأ من اليمين، واقرأ English من اليسار

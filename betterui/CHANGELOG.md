@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+**Fixed**
+
+- **The board writes right-to-left scripts correctly.** Arabic, Hebrew and other RTL rows were drawn one character at a
+  time from the left, so they came out reversed and unjoined. Each row is now shaped and ordered as a whole and revealed
+  from the side it is written from; mixed lines pick their direction by the letters they carry, and text missing from the
+  width table is measured as the browser draws it.
+
 ## 0.10.0 - 2026-12-25
 
 - **Cards show again in chats full of screenshots.** Looking for the cards of a chat brought its last messages with every

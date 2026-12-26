@@ -237,7 +237,10 @@ function roundArc(a, b, v) {
 
 // ---- letters
 const FONTS = { hand: ["Excalifont", 1.25], clean: ["Nunito", 1.35], loud: ["Lilita One", 1.15], code: ["Comic Shanns", 1.25] }, TITLE = 46, SUB = 23, ZONE = 24, LABEL = 22, DETAIL = 17.5, SMALL = 17;
-function wide(text, size, font = "hand") { const w = STOCK.letters[FONTS[font][0]]; let s = 0; for (const ch of text) { const v = w[ch]; s += v !== undefined ? v : ch.codePointAt(0) > 0x2E80 ? 100 : 62; } return s * size / 100 * 1.015; }
+// Scripts outside the width table (RTL, CJK, emoji...) are measured whole as the browser shapes them, with the face the chalk draws with.
+const METER = typeof document !== "undefined" ? document.createElement("canvas").getContext("2d") : null, WIDTHS = new Map();
+function measured(text, size) { let w = WIDTHS.get(size + "|" + text); if (w === undefined && METER) { METER.font = `${size}px Hand`; w = METER.measureText(text).width; if (WIDTHS.size > 4000) WIDTHS.clear(); WIDTHS.set(size + "|" + text, w); } return w; }
+function wide(text, size, font = "hand") { const w = STOCK.letters[FONTS[font][0]]; let s = 0; for (const ch of text) { const v = w[ch]; if (v === undefined) { const m = measured(text, size); if (m !== undefined) return m; s += ch.codePointAt(0) > 0x2E80 ? 100 : 62; } else s += v; } return s * size / 100 * 1.015; }
 function wrap(text, size, room, font) {
   const words = split(text), fill = (limit) => { const rows = []; let now = ""; for (const v of words) { if (now && wide(now + " " + v, size, font) > limit) { rows.push(now); now = v; } else now = (now + " " + v).trim(); } if (now) rows.push(now); return rows; };
   let rows = fill(room); if (rows.length > 1) { let low = mx(words.map((v) => wide(v, size, font))), high = Math.max(room, low); for (let i = 0; i < 9; i++) { const mid = (low + high) / 2; if (fill(mid).length <= rows.length) high = mid; else low = mid; } rows = fill(high); } return rows;
