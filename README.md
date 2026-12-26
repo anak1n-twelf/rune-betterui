@@ -99,7 +99,11 @@ for its capabilities, then restart OpenCode Desktop. If you already have a skill
 **Coming from a zip, or from the manual server half?** Remove those copies before installing the package:
 `%APPDATA%\rune-opencode\plugins\betterui` and `%USERPROFILE%\.config\opencode\plugins\betterui-reactions`.
 OpenCode rejects a second plugin with the same ID: the package shows `failed` with `Duplicate plugin ID` and its GUI
-part does not load. The package is removed with `opencode plugin remove github:anak1n-twelf/rune-betterui#main`.
+part does not load. Also remove the
+skills you copied by hand, `betterui` and `betterui-board` in `%USERPROFILE%\.config\opencode\skills\`, unless you edited
+them: your copy wins over the packaged one, so it would stay on the old version.
+
+The package is removed with `opencode plugin remove github:anak1n-twelf/rune-betterui#main`.
 
 Ask for something visual: *"compare these three plans in a table"*, *"show last week's sales as a chart"*,
 *"let me choose a deploy strategy"*.
@@ -131,9 +135,11 @@ Source: https://github.com/anak1n-twelf/rune-betterui (branch main)
    %USERPROFILE%\.config\opencode\plugins\betterui-reactions. If either is a junction or reparse point, stop and tell me:
    it is a development checkout. If either is a normal folder, stop and ask me before removing it; the package fails
    with a duplicate plugin ID while they exist.
+   Check also for hand-copied skills, betterui and betterui-board, in %USERPROFILE%\.config\opencode\skills: they win over
+   the packaged ones and never update. Ask me before removing them, in case I edited them.
 2. Run: opencode plugin add github:anak1n-twelf/rune-betterui#main
    If opencode is not on PATH, use the opencode CLI shipped with OpenCode Rune.
-3. Do not edit other plugins or other entries in opencode.json, and do not touch skills already in
+3. Do not edit other plugins or other entries in opencode.json, and do not touch any other skill in
    %USERPROFILE%\.config\opencode\skills. Do not start, restart or reconfigure Rune. Report the installed version and
    tell me to confirm BetterUI when OpenCode Desktop asks for its capabilities, then restart OpenCode Desktop.
 

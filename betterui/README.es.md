@@ -26,7 +26,11 @@ mismo id en `%USERPROFILE%\.config\opencode\skills\`, se conserva tu copia.
 **¿Vienes del zip o de la parte del servidor manual?** Elimina esas copias antes de instalar el paquete:
 `%APPDATA%\rune-opencode\plugins\betterui` y `%USERPROFILE%\.config\opencode\plugins\betterui-reactions`.
 OpenCode rechaza un segundo plugin con el mismo ID: el paquete aparece como `failed` con `Duplicate plugin ID` y su
-parte GUI no carga. El paquete se quita con `opencode plugin remove github:anak1n-twelf/rune-betterui#main`.
+parte GUI no carga. Quita también las skills que
+copiaste a mano, `betterui` y `betterui-board` en `%USERPROFILE%\.config\opencode\skills\`, salvo que las hayas
+editado: tu copia gana a la del paquete y se quedaría en la versión antigua.
+
+El paquete se quita con `opencode plugin remove github:anak1n-twelf/rune-betterui#main`.
 
 Pide algo visual: *«compara estos tres planes en una tabla»*, *«muéstrame las ventas como gráfico»*.
 

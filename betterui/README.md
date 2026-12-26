@@ -35,7 +35,9 @@ Desktop asks for its capabilities, then restart OpenCode Desktop.
 Before installing the package, remove the manual copies: the extracted zip `betterui` folder under
 `%APPDATA%\rune-opencode\plugins` and the manual server half
 `%USERPROFILE%\.config\opencode\plugins\betterui-reactions`. OpenCode rejects a second plugin with the same ID,
-and the package fails to load. Updates keep your skills under `~/.config/opencode` and Rune's plugin stores.
+and the package fails to load. Also remove the `betterui` and `betterui-board` skills you copied by hand to
+`%USERPROFILE%\.config\opencode\skills\`, unless you edited them: your copy wins over the packaged one, so it would stay
+on the old version. Updates keep what is in Rune's plugin stores.
 
 The zip from the latest release is the manual alternative: extract it into `%APPDATA%\rune-opencode\plugins`,
 enable BetterUI and restart OpenCode Desktop, copy `server/` to
