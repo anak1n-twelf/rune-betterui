@@ -46,8 +46,9 @@ const SERIES = { get length() { return P.series.length; } };
 for (let i = 0; i < 9; i++) Object.defineProperty(SERIES, i, { get: () => P.series[i % P.series.length] });
 const AVATARS = { get length() { return P.avatars.length; } };
 for (let i = 0; i < 8; i++) Object.defineProperty(AVATARS, i, { get: () => P.avatars[i % P.avatars.length] });
+const MAX_TABLE_ROWS = 200;
 
-// Official icon names only (Rune's theme icons). Anything else falls back to none.
+// Official icon names only (OpenCode Desktop's theme icons). Anything else falls back to none.
 const ICONS = new Set(("align-right appearance archive arrow-down-to-line arrow-left arrow-right arrow-up arrow-up-right brain branch bullet-list check " +
   "check-small checklist chevron-down chevron-left chevron-right circle-ban-sign circle-check circle-check-bold circle-exclamation circle-x circle-xmark " +
   "close cloud-upload code code-lines comment console copy cube dash dot-grid download edit enter expand extensions eye file-document file-tree " +
@@ -304,7 +305,7 @@ function create(h) {
     const r = charts.lineChart({ series: d.series, area, grid: h.color(P.line), bg: P.chartBg, smooth: d.opts.smooth !== false, zeroBase: area || !!d.opts.zero });
     const kids = [];
     if (hasTitle) kids.push(text(a[0], S.heading, { key: path + ".t" }));
-    if (d.series.length > 1 || d.series[0].name) kids.push(legend(d.series.map((s, i) => ({ label: s.name || "Series " + (i + 1), color: s.token })), path + ".lg"));
+    if (d.series.length > 1 || d.series[0].name) kids.push(legend(d.series.map((s, i) => ({ label: s.name || t("altSeries", { n: i + 1 }), color: s.token })), path + ".lg"));
     kids.push(plot(r, path, xLabels(d.labels, path + ".x", false), spoken(hasTitle ? a[0] : "", saidSeries(d))));
     return col(path, 10, kids);
   }
@@ -319,7 +320,7 @@ function create(h) {
     const r = charts.barChart({ series: d.series, grid: h.color(P.line), bg: P.chartBg, highlight: hl >= 0 ? hl : undefined });
     const kids = [];
     if (hasTitle) kids.push(text(a[0], S.heading, { key: path + ".t" }));
-    if (d.series.length > 1) kids.push(legend(d.series.map((s, i) => ({ label: s.name || "Series " + (i + 1), color: s.token })), path + ".lg"));
+    if (d.series.length > 1) kids.push(legend(d.series.map((s, i) => ({ label: s.name || t("altSeries", { n: i + 1 }), color: s.token })), path + ".lg"));
     kids.push(plot(r, path, xLabels(d.labels, path + ".x", true), spoken(hasTitle ? a[0] : "", saidSeries(d))));
     return col(path, 10, kids);
   }
@@ -363,7 +364,7 @@ function create(h) {
     const r = charts.stackedBarChart({ series: d.series, grid: h.color(P.line), bg: P.chartBg, highlight: hl !== undefined && hl >= 0 ? hl : undefined });
     const kids = [];
     if (hasTitle) kids.push(text(a[0], S.heading, { key: path + ".t" }));
-    if (d.series.length > 1 || d.series[0].name) kids.push(legend(d.series.map((s, i) => ({ label: s.name || "Series " + (i + 1), color: s.token })), path + ".lg"));
+    if (d.series.length > 1 || d.series[0].name) kids.push(legend(d.series.map((s, i) => ({ label: s.name || t("altSeries", { n: i + 1 }), color: s.token })), path + ".lg"));
     kids.push(plot(r, path, xLabels(d.labels, path + ".x", true), spoken(hasTitle ? a[0] : "", saidSeries(d))));
     return col(path, 10, kids);
   }
@@ -400,7 +401,7 @@ function create(h) {
     const r = charts.scatterChart({ series, grid: h.color(P.line), bg: P.chartBg, zeroBase: !!opts.zero });
     const kids = [];
     if (hasTitle) kids.push(text(a[0], S.heading, { key: path + ".t" }));
-    if (series.length > 1 || series[0].name) kids.push(legend(series.map((s, i) => ({ label: s.name || "Series " + (i + 1), color: s.token })), path + ".lg"));
+    if (series.length > 1 || series[0].name) kids.push(legend(series.map((s, i) => ({ label: s.name || t("altSeries", { n: i + 1 }), color: s.token })), path + ".lg"));
     const xl = ui.row({ key: path + ".x", w: "full", justify: "between" }, [
       text(fmtAxis(r.loX), S.axis, { key: path + ".x0" }),
       text(fmtAxis((r.loX + r.hiX) / 2), S.axis, { key: path + ".xm" }),
@@ -953,7 +954,7 @@ function create(h) {
     const cap = unbind(a[1]);
     return col(path, 6, [
       ui.box({ key: path + ".b", w: "full", radius: 14, clip: 14, layout: true, focusable: true, role: "button", onPress: () => h.setLocal(path, "big", !h.local(path, "big")) }, [
-        image({ key: path + ".img", src, w: "full", maxH: h.local(path, "big") ? 900 : 320, radius: 14, fit: h.local(path, "big") ? "contain" : "cover", placeholder: P.tile, label: cap ? str(cap) : "image" },
+        image({ key: path + ".img", src, w: "full", maxH: h.local(path, "big") ? 900 : 320, radius: 14, fit: h.local(path, "big") ? "contain" : "cover", placeholder: P.tile, label: cap ? str(cap) : t("altImage") },
           ui.box({ w: "full", h: 160, radius: 14, fill: P.tile, center: true }, [ui.icon("photo", { size: 20, color: "icon-weaker" })])),
       ]),
       cap ? text(cap, S.muted, { key: path + ".c" }) : null,
@@ -965,9 +966,9 @@ function create(h) {
     const open = h.local(path, "open");
     const tiles = srcs.map((s, i) => ui.box({ key: path + "." + i, w: "full", aspect: 1, radius: 12, clip: 12, focusable: true, role: "button",
       outline: open === i ? P.primary : undefined, outlineWidth: open === i ? 2 : undefined, onPress: () => h.setLocal(path, "open", open === i ? null : i) },
-      [image({ key: path + ".i" + i, src: str(s[0]), w: "full", h: "full", radius: 12, fit: "cover", placeholder: P.tile, label: str(s[1] || "image") })]));
+      [image({ key: path + ".i" + i, src: str(s[0]), w: "full", h: "full", radius: 12, fit: "cover", placeholder: P.tile, label: str(s[1] || t("altImage")) })]));
     const big = typeof open === "number" && srcs[open] ? ui.box({ key: path + ".big" + open, w: "full", radius: 14, clip: 14, enter: h.motion ? "fade scale" : "none" }, [
-      image({ key: path + ".bi", src: str(srcs[open][0]), w: "full", maxH: 640, fit: "contain", placeholder: P.tile, label: str(srcs[open][1] || "image") }),
+      image({ key: path + ".bi", src: str(srcs[open][0]), w: "full", maxH: 640, fit: "contain", placeholder: P.tile, label: str(srcs[open][1] || t("altImage")) }),
     ]) : null;
     return col(path + ".g", 10, [big, C.Grid([tiles, cols], path)].filter(Boolean));
   };
@@ -1325,14 +1326,21 @@ function create(h) {
       if (hl.startsWith("row")) data.forEach((r, i) => pick(Array.from({ length: ncols - 1 }, (_, k) => [i + 1, k + 1])));
       else for (let c = 1; c < ncols; c++) pick(data.map((r, i) => [i + 1, c]));
     }
+    const bodyCount = total && rows.length > 2 ? rows.length - 2 : rows.length - 1;
+    const hiddenRows = Math.max(0, bodyCount - MAX_TABLE_ROWS);
+    let shownRows = rows;
+    if (hiddenRows > 0) {
+      const totalRow = total && rows.length > 2 ? rows[rows.length - 1] : null;
+      shownRows = [rows[0]].concat(rows.slice(1, 1 + MAX_TABLE_ROWS), totalRow ? [totalRow] : []);
+    }
     const colMinW = ncols > 4 ? 120 : 72;
     const minW = ncols > 4 ? ncols * colMinW + 28 + (ncols - 1) * 12 : undefined;
     // First column takes the extra room (labels); numeric columns stay compact so the table reads evenly.
     const growOf = (c) => c === 0 ? 2 : numericCol[c] ? 1 : 1.5;
     const py = compact ? 6 : 10;
-    const body = rows.map((r, ri) => {
+    const body = shownRows.map((r, ri) => {
       const cells = [];
-      const isTotal = total && ri === rows.length - 1 && ri > 0;
+      const isTotal = total && ri === shownRows.length - 1 && ri > 0;
       for (let c = 0; c < ncols; c++) {
         const v = unbind(r[c]);
         const cellKey = path + ".c" + ri + "." + c;
@@ -1352,6 +1360,7 @@ function create(h) {
       }
       return ui.frame(fr, cells);
     });
+    if (hiddenRows > 0) body.push(ui.frame({ key: path + ".more", direction: "row", w: "full", px: inPane ? 2 : 14, py, gap: 12, align: "center", borderSides: [1, 0, 0, 0], border: P.line }, [text(t("moreRows", { n: hiddenRows }), S.muted, { key: path + ".more.t" })]));
     const table = ui.frame({ key: path + ".t", w: "full", minW, direction: "col" }, body);
     const box = tableShell(path + (opts.caption ? ".box" : ""), table, ncols);
     if (!opts.caption) return box;
@@ -1796,9 +1805,9 @@ function create(h) {
     const row = ui.row({ key: path, w: "full", gap: 12, align: "center" }, [
       text(label, { size: 13.5, color: "text-strong" }, { key: path + ".l", grow: 1, shrink: true }),
       ui.row({ key: path + ".c", gap: 2, align: "center", radius: 8, fill: P.tile, pad: 2 }, [
-        ui.iconButton({ key: path + ".m", icon: "minus", label: "−", size: "small", disabled: lockedNow || cur <= min, onPress: () => set(cur - step) }),
+        ui.iconButton({ key: path + ".m", icon: "minus", label: t("altStepperDec"), size: "small", disabled: lockedNow || cur <= min, onPress: () => set(cur - step) }),
         ui.metric({ key: path + ".v", value: cur, text: L.fmtNumber(cur), size: 13, weight: "semibold", color: "text-strong", minW: 28 }),
-        ui.iconButton({ key: path + ".p", icon: "plus", label: "+", size: "small", disabled: lockedNow || cur >= max, onPress: () => set(cur + step) }),
+        ui.iconButton({ key: path + ".p", icon: "plus", label: t("altStepperInc"), size: "small", disabled: lockedNow || cur >= max, onPress: () => set(cur + step) }),
       ]),
     ]);
     return showErr ? col(path + ".w", 6, [row, errNode(showErr, path + ".e")]) : row;
@@ -2294,7 +2303,9 @@ function create(h) {
     let page = Math.floor(num(h.local(path, "page") || 0));
     if (page < 0) page = 0;
     if (page >= pages) page = pages - 1;
-    const pageRows = view.slice(page * pageSize, page * pageSize + pageSize);
+    let pageRows = view.slice(page * pageSize, page * pageSize + pageSize);
+    const hiddenPageRows = Math.max(0, pageRows.length - MAX_TABLE_ROWS);
+    if (hiddenPageRows > 0) pageRows = pageRows.slice(0, MAX_TABLE_ROWS);
 
     const kids = [];
     if (title) kids.push(text(title, S.heading, { key: path + ".t" }));
@@ -2354,12 +2365,12 @@ function create(h) {
       }
       body.push(ui.frame({ key: path + ".r" + (ri + 1), direction: "row", w: "full", px: inPane ? 2 : 14, py: 10, gap: 12, align: "center", borderSides: [ri > 0 ? 1 : 0, 0, 0, 0], border: P.line, hover: P.hover }, cells));
     });
+    if (hiddenPageRows > 0) body.push(ui.frame({ key: path + ".more", direction: "row", w: "full", px: inPane ? 2 : 14, py: 10, gap: 12, align: "center", borderSides: [1, 0, 0, 0], border: P.line }, [text(t("moreRows", { n: hiddenPageRows }), S.muted, { key: path + ".more.t" })]));
     if (!pageRows.length) body.push(ui.frame({ key: path + ".empty", direction: "row", w: "full", px: 12, py: 14, borderSides: [1, 0, 0, 0], border: P.line }, [text(needle ? t("noResults") : t("noData"), S.muted, { key: path + ".empty.t" })]));
     const table = ui.frame({ key: path + ".tbl", w: "full", minW: ncols > 4 ? minW : undefined, direction: "col" }, body);
     kids.push(tableShell(path + ".box", table, ncols));
-    const csv = csvOf(head, view.map((o) => o.r));
     const footKids = [text(t("rowsCount", { shown: view.length, total: dataRows.length }), S.caption, { key: path + ".count", grow: 1, shrink: true })];
-    footKids.push(ui.iconButton({ key: path + ".copyCsv", icon: "copy", label: t("copyCsv"), help: t("copyCsv"), variant: "ghost-muted", size: "small", onPress: () => h.copy(csv) }));
+    footKids.push(ui.iconButton({ key: path + ".copyCsv", icon: "copy", label: t("copyCsv"), help: t("copyCsv"), variant: "ghost-muted", size: "small", onPress: () => h.copy(csvOf(head, view.map((o) => o.r))) }));
     if (pages > 1) {
       footKids.push(ui.iconButton({ key: path + ".prev", icon: "chevron-left", label: t("previous"), help: t("previous"), variant: "ghost-muted", size: "small", disabled: page <= 0, onPress: () => h.setLocal(path, "page", page - 1) }));
       footKids.push(text((page + 1) + " / " + pages, { size: 12, color: "text-weak", tabular: true, mono: true }, { key: path + ".pg" }));
@@ -2378,7 +2389,7 @@ function create(h) {
     const kids = [];
     if (title) kids.push(text(title, S.heading, { key: path + ".t" }));
     if (typeof ui.video === "function") {
-      const vp = { key: path + ".v", src, w: "full", h: 260, radius: 12, fit: "contain", controls: true, label: title || "video" };
+      const vp = { key: path + ".v", src, w: "full", h: 260, radius: 12, fit: "contain", controls: true, label: title || t("altVideo") };
       if (typeof opts.poster === "string") { const poster = w5MediaSrc(opts.poster, true); if (poster) vp.poster = poster; }
       vp.muted = opts.muted !== undefined ? !!opts.muted : true;
       if (opts.playing !== undefined) vp.playing = !!opts.playing;
@@ -2414,7 +2425,7 @@ function create(h) {
     const kids = [];
     if (title) kids.push(text(title, S.heading, { key: path + ".t" }));
     kids.push(ui.box({ key: path + ".box", w: "full", radius: 14, clip: 14, layout: true },
-      [image({ key: path + ".img" + idx, src: it.src, w: "full", h: 320, radius: 14, fit: "cover", placeholder: P.tile, label: it.cap || title || "image" },
+      [image({ key: path + ".img" + idx, src: it.src, w: "full", h: 320, radius: 14, fit: "cover", placeholder: P.tile, label: it.cap || title || t("altImage") },
         ui.box({ w: "full", h: 160, radius: 14, fill: P.tile, center: true }, [ui.icon("photo", { size: 20, color: "icon-weaker" })]))]
       ));
     if (it.cap) kids.push(text(it.cap, S.muted, { key: path + ".cap" }));
@@ -2471,7 +2482,7 @@ function create(h) {
     }
     const imageNode = /^(https?:|data:image\/)/i.test(src)
       ? ui.box({ key: path + ".ib", w: "full", radius: 10, clip: 10 },
-        [image({ key: path + ".im", src, w: "full", h: 180, radius: 10, fit: "cover", placeholder: P.tile, label: name || "image" },
+        [image({ key: path + ".im", src, w: "full", h: 180, radius: 10, fit: "cover", placeholder: P.tile, label: name || t("altImage") },
           ui.box({ w: "full", h: 120, radius: 10, fill: P.tile, center: true }, [ui.icon("photo", { size: 24, color: "icon-weaker" })]))])
       : ui.box({ key: path + ".ib", w: "full", h: 120, radius: 10, fill: P.tile, center: true },
         [ui.icon("photo", { size: 24, color: "icon-weaker" })]);

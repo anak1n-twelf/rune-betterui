@@ -1,5 +1,5 @@
 // Behavior tests for BetterUI 0.4 against the real init.js (fake host). Run: node test/behavior.js [d.ts]
-const { loadPlugin, problems, tick } = require("./host");
+const { loadPlugin, problems, tick, contract } = require("./host");
 const L = require("../lang");
 let pass = 0, fail = 0;
 const ok = (cond, name, extra) => { if (cond) pass++; else { fail++; console.log("FAIL " + name + (extra ? "  → " + extra : "")); } };
@@ -8,8 +8,8 @@ function* walk(n) { if (!n || typeof n !== "object") return; if (Array.isArray(n
 const textOf = (n) => { const out = []; (function rec(x) { if (x == null) return; if (typeof x === "string" || typeof x === "number") { out.push(String(x)); return; } if (Array.isArray(x)) { x.forEach(rec); return; } if (x.__node) x.args.forEach(rec); else if (typeof x === "object") { if (typeof x.label === "string") out.push(x.label); if (typeof x.text === "string") out.push(x.text); if (typeof x.title === "string") out.push(x.title); } })(n); return out.join(" "); };
 const propsOf = (n) => Object.assign({}, ...n.args.filter((a) => a && typeof a === "object" && !Array.isArray(a) && !a.__node));
 function pressables(tree) { const out = []; for (const n of walk(tree)) { const p = propsOf(n); for (const k of ["onPress", "onChange", "onSubmit"]) if (typeof p[k] === "function") out.push({ n, p, k, text: textOf(n) }); } return out; }
-function session() {
-  const { reg, prompts, store, named, copies, openedDialogs, openedPanels, submit } = loadPlugin();
+function session(opts) {
+  const { reg, prompts, store, named, copies, openedDialogs, openedPanels, submit, announcements, calls, resolvePrompts, toasts, host } = loadPlugin(opts);
   const cb = reg.blocks[0];
   const reset = reg.actions[0];
   const render = (code, sid = "s1") => cb.render(null, { code, language: "ui", sessionId: sid, streaming: false });
@@ -24,7 +24,7 @@ function session() {
     await tick(); await tick();
     return true;
   };
-  return { render, press, prompts, reset, reg, store, named, copies, openedDialogs, openedPanels, submit };
+  return { render, press, prompts, reset, reg, store, named, copies, openedDialogs, openedPanels, submit, announcements, calls, resolvePrompts, toasts, host };
 }
 const has = (tree, s) => textOf(tree).includes(s);
 
@@ -37,6 +37,40 @@ const has = (tree, s) => textOf(tree).includes(s);
     await s.press(code, "Change"); await s.press(code, "Rolling"); ok(s.prompts[1] === "Rolling", "Change unlocks and allows a new answer", JSON.stringify(s.prompts)); }
   { const s = session(); const code = 'root = Card("M", [a])\na = Actions([Button("Uno", reply("uno", "multi")), Button("Dos", reply("dos", "multi"))])';
     await s.press(code, "Uno"); await s.press(code, "Dos"); ok(s.prompts.length === 2, "multi mode allows several replies", JSON.stringify(s.prompts)); }
+  // ---- reply sends: HTTP error responses fail with rollback; CanWrite; one send in flight per card; announcements
+  { const s = session({ promptResult: { ok: false, status: 500 } }); const code = 'root = Card("Fail", [a])\na = Actions([Button("Enviar", reply("hola"))])';
+    const r = await s.press(code, "Enviar"); const t = s.render(code);
+    ok(r === true, "failed send: button was pressable", String(r));
+    ok(!has(t, "Sent:") && !has(t, "Change"), "failed send rolls back the answer", textOf(t).slice(0, 160));
+    ok(s.prompts.length === 0, "failed send records no prompt", JSON.stringify(s.prompts));
+    ok(s.calls.promptCalls === 1, "failed send asked the server once", String(s.calls.promptCalls));
+    ok(s.toasts.some((x) => !x.ok), "failed send shows an error toast", JSON.stringify(s.toasts));
+    ok(s.announcements.some((a) => a.message === "Couldn't send the reply" && a.politeness === "assertive"), "failed send is announced", JSON.stringify(s.announcements)); }
+  { const s = session({ promptResult: { ok: true, status: 503, text: "" } }); const code = 'root = Card("Fail2", [a])\na = Actions([Button("Enviar", reply("hola"))])';
+    await s.press(code, "Enviar"); const t = s.render(code);
+    ok(!has(t, "Sent:") && !has(t, "Change") && s.prompts.length === 0, "HTTP status >= 400 fails the send too", textOf(t).slice(0, 160));
+    ok(s.toasts.some((x) => !x.ok), "status error shows an error toast"); }
+  { const s = session({ promptResult: () => new Error("offline") }); const code = 'root = Card("Fail3", [a])\na = Actions([Button("Enviar", reply("hola"))])';
+    await s.press(code, "Enviar"); const t = s.render(code);
+    ok(!has(t, "Sent:") && !has(t, "Change") && s.prompts.length === 0, "a rejected send rolls back the answer", textOf(t).slice(0, 160)); }
+  { const s = session({ canWrite: false }); const code = 'root = Card("RO", [a])\na = Actions([Button("Enviar", reply("hola"))])';
+    await s.press(code, "Enviar"); const t = s.render(code);
+    ok(!has(t, "Sent:") && !has(t, "Change") && s.prompts.length === 0 && s.calls.promptCalls === 0, "Server.CanWrite false blocks the request and rolls back", textOf(t).slice(0, 160) + " calls=" + s.calls.promptCalls);
+    ok(s.toasts.some((x) => !x.ok) && s.announcements.some((a) => a.message === "Couldn't send the reply"), "a read-only server says the send failed"); }
+  { const s = session(); const code = 'root = Card("Retry", [a])\na = Actions([Button("Enviar", reply("hola"))])';
+    await s.press(code, "Enviar"); const t = s.render(code);
+    ok(has(t, "Change") && s.prompts[0] === "hola", "a good send answers and records the prompt", textOf(t).slice(0, 120));
+    ok(s.announcements.some((a) => a.message === "Reply sent" && a.politeness === "polite"), "good send is announced", JSON.stringify(s.announcements)); }
+  { const s = session({ holdPrompt: true }); const code = 'root = Card("Multi", [a])\na = Actions([Button("Uno", reply("uno", "multi")), Button("Dos", reply("dos", "multi"))])';
+    const r1 = await s.press(code, "Uno"); const r2 = await s.press(code, "Uno");
+    ok(r1 === true && r2 === true, "multi presses during flight are accepted but ignored", String(r1) + " " + String(r2));
+    await s.resolvePrompts();
+    ok(s.prompts.length === 1 && s.prompts[0] === "uno", "two quick clicks on a multi card send one prompt", JSON.stringify(s.prompts));
+    await s.press(code, "Dos"); await s.resolvePrompts();
+    ok(s.prompts.length === 2 && s.prompts[1] === "dos", "after the send finishes a multi card sends again", JSON.stringify(s.prompts)); }
+  { let tries = 0; const s = session({ promptResult: () => (++tries === 1 ? { ok: false, status: 500 } : { ok: true, status: 200 }) }); const code = 'root = Card("Again", [a])\na = Actions([Button("Uno", reply("uno", "multi")), Button("Dos", reply("dos", "multi"))])';
+    await s.press(code, "Uno"); ok(s.prompts.length === 0, "failed multi send records nothing");
+    await s.press(code, "Uno"); ok(s.prompts.length === 1 && s.prompts[0] === "uno", "a multi card can retry after a failed send", JSON.stringify(s.prompts)); }
   { const s = session(); const code = 'root = Card("R", [a])\na = Actions([Button("Va", reply("va")), Button("Limpiar", reset())])';
     await s.press(code, "Va"); await s.press(code, "Limpiar"); await s.press(code, "Va"); ok(s.prompts.length === 2, "reset() unlocks", JSON.stringify(s.prompts)); }
   // ---- W2: stable id
@@ -54,12 +88,12 @@ const has = (tree, s) => textOf(tree).includes(s);
   { const s = session(); const a = 'root = Card("T", [b])\n$l = ["a"]\nb = Actions([Button("TB", toggleIn($l, "b")), Button("TA", toggleIn($l, "a")), Button("RB", remove($l, "b")), Text("l=" + join($l, "|"))])';
     await s.press(a, "TB"); ok(has(s.render(a), "l=a|b"), "toggleIn adds", textOf(s.render(a)));
     await s.press(a, "TA"); ok(has(s.render(a), "l=b"), "toggleIn removes");
-    await s.press(a, "RB"); ok(has(s.render(a), "l= ") || /l=($|\s)/.test(textOf(s.render(a))), "remove", textOf(s.render(a))); }
+    await s.press(a, "RB"); ok(/\bl=(?:\s|$)/.test(textOf(s.render(a))), "remove", textOf(s.render(a))); }
   // ---- W2: num
   for (const [i, o] of [["1.240,50", 1240.5], ["12,5", 12.5], ["1,240.50", 1240.5], ["1,240", 1240], ["0,5", 0.5], ["€ 1.000,00", 1000], ["-3,25", -3.25], ["48210", 48210], ["1.5", 1.5]]) ok(L.num(i) === o, `num(${i}) = ${o}`, String(L.num(i)));
   // ---- W3: validation
   { const s = session(); const code = 'root = Card("F", [f])\n$mail = ""\nf = Form([Input("Email", $mail, "tu@mail", {required: true, type: "email"}), Actions([Submit("Enviar", reply("mail " + $mail))])])';
-    const r1 = await s.press(code, "Enviar"); ok(r1 === "disabled" || s.prompts.length === 0, "submit blocked while required email empty", String(r1));
+    const r1 = await s.press(code, "Enviar"); ok(r1 === "disabled" && s.prompts.length === 0, "submit blocked while required email empty", String(r1));
     const t = s.render(code); const field = [...walk(t)].find((n) => n.__node === "field");
     ok(!!field, "email renders a field");
     if (field) { const ed = propsOf(field).editor; ed.SetText("ana@"); s.render(code); }
@@ -242,35 +276,49 @@ const has = (tree, s) => textOf(tree).includes(s);
     let threw = false;
     try { if (btn3) { btn3.p[btn3.k]({}); await tick(); } } catch (e) { threw = true; }
     ok(!threw && loaded.copies.length === 0 && loaded.toasts.some((x) => !x.ok), "no clipboard service: press does not throw and copyFailed toast shows", JSON.stringify(loaded.toasts)); }
-  // ---- 1.22: Slider, Tabs/Collapsible, Markdown onLink, Composer.Submitted retirement
-  { const s = session(); const code = 'root = Card("Sl", [sl, Text("n=" + $n)])\n$n = 20\nsl = Slider("Presupuesto", $n, 0, 100, 5)';
-    const t = s.render(code); const n0 = [...walk(t)].find((n) => n.__node === "slider"); const p0 = n0 ? propsOf(n0) : {};
-    ok(!!n0 && p0.value === 20 && p0.min === 0 && p0.max === 100 && p0.step === 5 && p0.label === "Presupuesto" && p0.showValue === true, "Slider renders ui.slider with value/range/step/label", JSON.stringify(p0));
-    p0.onChange({ numberValue: 35, committed: false }); await tick(); await tick();
-    const t1 = s.render(code); const p1 = propsOf([...walk(t1)].find((n) => n.__node === "slider"));
-    ok(p1.value === 35 && has(t1, "n=20"), "Slider tracks drag locally without writing the binding", JSON.stringify({ v: p1.value, text: textOf(t1).slice(0, 80) }));
-    p1.onChange({ numberValue: 40, committed: true }); await tick(); await tick();
-    const t2 = s.render(code); const p2 = propsOf([...walk(t2)].find((n) => n.__node === "slider"));
-    ok(p2.value === 40 && has(t2, "n=40"), "Slider writes the bound $var on committed", JSON.stringify({ v: p2.value, text: textOf(t2).slice(0, 80) })); }
-  { const s = session(); const code = 'root = Card("Sh", [sl, Text("v=" + @lim)])\n@lim = 10\nsl = Slider("Límite", @lim, 0, 50)';
-    const p0 = propsOf([...walk(s.render(code))].find((n) => n.__node === "slider"));
-    p0.onChange({ numberValue: 25, committed: false }); await tick(); await tick();
-    ok(has(s.render(code), "v=10"), "Slider does not write @var before committed", textOf(s.render(code)).slice(0, 80));
-    const p1 = propsOf([...walk(s.render(code))].find((n) => n.__node === "slider"));
-    p1.onChange({ numberValue: 25, committed: true }); await tick(); await tick();
-    ok(has(s.render(code), "v=25"), "Slider writes @var on committed", textOf(s.render(code)).slice(0, 80)); }
-  { const s = session(); const code = 'root = Card("Tbs", [tb])\ntb = Tabs(["Uno", "Dos"], [Text("primero"), Text("segundo")], $tab)\n$tab = "Uno"';
-    const t = s.render(code); const tb = [...walk(t)].find((n) => n.__node === "tabs"); const p = tb ? propsOf(tb) : {};
-    ok(!!tb && Array.isArray(p.items) && p.items.length === 2 && p.value === "0" && p.items[0].label === "Uno", "Tabs renders ui.tabs with same program syntax", JSON.stringify(p.items));
-    ok(has(t, "primero") && !has(t, "segundo"), "Tabs shows the active panel");
-    p.onChange({ value: "1" }); await tick(); await tick();
-    const t2 = s.render(code); ok(has(t2, "segundo") && !has(t2, "primero"), "Tabs picks the chosen panel", textOf(t2).slice(0, 100)); }
-  { const s = session(); const code = 'root = Card("Col", [dis])\ndis = Disclosure("Más", Text("Oculto"))';
-    const t = s.render(code); const c0 = [...walk(t)].find((n) => n.__node === "collapsible"); const p = c0 ? propsOf(c0) : {};
-    ok(!!c0 && p.title === "Más" && p.open === false, "Disclosure renders ui.collapsible closed", JSON.stringify(p));
-    p.onToggle({ open: true }); await tick(); await tick();
-    const t2 = s.render(code); const p2 = propsOf([...walk(t2)].find((n) => n.__node === "collapsible"));
-    ok(p2.open === true && has(t2, "Oculto"), "Collapsible toggles open and shows its content", textOf(t2).slice(0, 120)); }
+  // ---- 1.22: Slider, Tabs/Collapsible (fallbacks in 1.21), Markdown onLink, Composer.Submitted retirement
+  if (contract !== "1.21") {
+    { const s = session(); const code = 'root = Card("Sl", [sl, Text("n=" + $n)])\n$n = 20\nsl = Slider("Presupuesto", $n, 0, 100, 5)';
+      const t = s.render(code); const n0 = [...walk(t)].find((n) => n.__node === "slider"); const p0 = n0 ? propsOf(n0) : {};
+      ok(!!n0 && p0.value === 20 && p0.min === 0 && p0.max === 100 && p0.step === 5 && p0.label === "Presupuesto" && p0.showValue === true, "Slider renders ui.slider with value/range/step/label", JSON.stringify(p0));
+      p0.onChange({ numberValue: 35, committed: false }); await tick(); await tick();
+      const t1 = s.render(code); const p1 = propsOf([...walk(t1)].find((n) => n.__node === "slider"));
+      ok(p1.value === 35 && has(t1, "n=20"), "Slider tracks drag locally without writing the binding", JSON.stringify({ v: p1.value, text: textOf(t1).slice(0, 80) }));
+      p1.onChange({ numberValue: 40, committed: true }); await tick(); await tick();
+      const t2 = s.render(code); const p2 = propsOf([...walk(t2)].find((n) => n.__node === "slider"));
+      ok(p2.value === 40 && has(t2, "n=40"), "Slider writes the bound $var on committed", JSON.stringify({ v: p2.value, text: textOf(t2).slice(0, 80) })); }
+    { const s = session(); const code = 'root = Card("Sh", [sl, Text("v=" + @lim)])\n@lim = 10\nsl = Slider("Límite", @lim, 0, 50)';
+      const p0 = propsOf([...walk(s.render(code))].find((n) => n.__node === "slider"));
+      p0.onChange({ numberValue: 25, committed: false }); await tick(); await tick();
+      ok(has(s.render(code), "v=10"), "Slider does not write @var before committed", textOf(s.render(code)).slice(0, 80));
+      const p1 = propsOf([...walk(s.render(code))].find((n) => n.__node === "slider"));
+      p1.onChange({ numberValue: 25, committed: true }); await tick(); await tick();
+      ok(has(s.render(code), "v=25"), "Slider writes @var on committed", textOf(s.render(code)).slice(0, 80)); }
+    { const s = session(); const code = 'root = Card("Tbs", [tb])\ntb = Tabs(["Uno", "Dos"], [Text("primero"), Text("segundo")], $tab)\n$tab = "Uno"';
+      const t = s.render(code); const tb = [...walk(t)].find((n) => n.__node === "tabs"); const p = tb ? propsOf(tb) : {};
+      ok(!!tb && Array.isArray(p.items) && p.items.length === 2 && p.value === "0" && p.items[0].label === "Uno", "Tabs renders ui.tabs with same program syntax", JSON.stringify(p.items));
+      ok(has(t, "primero") && !has(t, "segundo"), "Tabs shows the active panel");
+      p.onChange({ value: "1" }); await tick(); await tick();
+      const t2 = s.render(code); ok(has(t2, "segundo") && !has(t2, "primero"), "Tabs picks the chosen panel", textOf(t2).slice(0, 100)); }
+    { const s = session(); const code = 'root = Card("Col", [dis])\ndis = Disclosure("Más", Text("Oculto"))';
+      const t = s.render(code); const c0 = [...walk(t)].find((n) => n.__node === "collapsible"); const p = c0 ? propsOf(c0) : {};
+      ok(!!c0 && p.title === "Más" && p.open === false, "Disclosure renders ui.collapsible closed", JSON.stringify(p));
+      p.onToggle({ open: true }); await tick(); await tick();
+      const t2 = s.render(code); const p2 = propsOf([...walk(t2)].find((n) => n.__node === "collapsible"));
+      ok(p2.open === true && has(t2, "Oculto"), "Collapsible toggles open and shows its content", textOf(t2).slice(0, 120)); }
+  } else {
+    // 1.21 host: Slider falls back to Stepper, Tabs to the segmented control, Disclosure to its own header.
+    { const s = session(); const code = 'root = Card("Sl", [sl, Text("n=" + $n)])\n$n = 20\nsl = Slider("Presupuesto", $n, 0, 100, 5)';
+      const t = s.render(code); ok(![...walk(t)].some((n) => n.__node === "slider"), "1.21: no ui.slider node"); ok(has(t, "Presupuesto"), "1.21: Slider fallback shows its label", textOf(t).slice(0, 160));
+      await s.press(code, "Increase"); await tick(); await tick(); ok(has(s.render(code), "n=25"), "1.21: Slider fallback stepper writes $n", textOf(s.render(code)).slice(0, 120)); }
+    { const s = session(); const code = 'root = Card("Tbs", [tb])\ntb = Tabs(["Uno", "Dos"], [Text("primero"), Text("segundo")], $tab)\n$tab = "Uno"';
+      const t = s.render(code); ok(![...walk(t)].some((n) => n.__node === "tabs"), "1.21: no ui.tabs node");
+      ok(has(t, "primero") && !has(t, "segundo"), "1.21: Tabs fallback shows the active panel");
+      await s.press(code, "Dos"); await tick(); await tick(); const t2 = s.render(code); ok(has(t2, "segundo") && !has(t2, "primero"), "1.21: Tabs fallback picks the chosen panel", textOf(t2).slice(0, 100)); }
+    { const s = session(); const code = 'root = Card("Col", [dis])\ndis = Disclosure("Más", Text("Oculto"))';
+      const t = s.render(code); ok(![...walk(t)].some((n) => n.__node === "collapsible"), "1.21: no ui.collapsible node"); ok(!has(t, "Oculto"), "1.21: Disclosure fallback starts closed");
+      await s.press(code, "Más"); await tick(); await tick(); const t2 = s.render(code); ok(has(t2, "Oculto"), "1.21: Disclosure fallback toggles open", textOf(t2).slice(0, 120)); }
+  }
   { const s = session(); const code = 'root = Card("Md", [m])\nm = Markdown("[Docs](https://example.com/docs)")';
     const t = s.render(code); const md = [...walk(t)].find((n) => n.__node === "markdown"); const p = md ? propsOf(md) : {};
     ok(typeof p.onLink === "function", "Markdown exposes onLink");
@@ -438,6 +486,40 @@ const has = (tree, s) => textOf(tree).includes(s);
     s.connected.Fire(true);
     const card = footer.render({}, { sessionId: "s1", messageId: "a1" });
     ok(!!card && versions[versions.length - 1] !== versions[0], "a failed read is asked again under a new version", versions.join(" ")); }
+  // ---- accessibility and i18n: announcements for copy, translated fallbacks, chart series labels
+  { const s = session(); const code = 'root = Card("C", [x])\nx = Code("const x = 1", "ts")';
+    await s.press(code, "Copy");
+    ok(s.announcements.some((a) => a.message === "Copied" && a.politeness === "polite"), "copy result is announced", JSON.stringify(s.announcements)); }
+  { const s = session({ noSystemCopy: true }); const code = 'root = Card("C", [x])\nx = Code("const x = 1", "ts")';
+    await s.press(code, "Copy");
+    ok(s.announcements.some((a) => a.message === "Couldn't copy to the clipboard" && a.politeness === "assertive"), "failed copy is announced assertively", JSON.stringify(s.announcements)); }
+  { const s = session(); const code = 'root = Card("I18n", [st, ch, img, vid])\n$n = 1\nst = Stepper("N", $n)\nch = LineChart(["a", "b"], [[1, 2], [2, 3]])\nimg = Image("https://example.com/a.png")\nvid = Video("https://example.com/v.mp4")';
+    const t = s.render(code);
+    const labels = [...walk(t)].map((n) => ({ node: n.__node, p: propsOf(n) }));
+    const stepperLabels = labels.filter((x) => x.node === "iconButton" && /\.(m|p)$/.test(String(x.p.key || ""))).map((x) => x.p.label);
+    ok(stepperLabels.includes("Decrease") && stepperLabels.includes("Increase"), "Stepper buttons have translated labels", JSON.stringify(stepperLabels));
+    ok(has(t, "Series 1") && has(t, "Series 2"), "unnamed chart series use the translated Series label", textOf(t).slice(0, 200));
+    const mediaLabels = labels.filter((x) => x.node === "image" || x.node === "video").map((x) => x.p.label);
+    ok(mediaLabels.includes("Image") && (contract === "1.21" ? true : mediaLabels.includes("Video")), "image and video fallbacks use translated labels", JSON.stringify(mediaLabels));
+    const enL = require("../locales/en.json"), esL = require("../locales/es.json");
+    ok(enL.altStepperDec === "Decrease" && esL.altStepperDec === "Disminuir" && enL.altSeries === "Series {{n}}" && esL.altSeries === "Serie {{n}}" && enL.altImage === "Image" && esL.altImage === "Imagen", "new accessible labels exist in both locales", JSON.stringify([enL.altStepperDec, esL.altStepperDec, enL.altSeries, esL.altSeries])); }
+  // ---- table row cap: 200 rows plus a "+N more" row, preserving the total row
+  { const s = session(); const data = Array.from({ length: 205 }, (_, i) => '["Row' + i + '", ' + i + ']').join(", ");
+    const t = s.render('root = Card("Big", [Table(["Name", "N"], [' + data + '])])');
+    const txt = textOf(t);
+    ok(txt.includes("+5 more") && txt.includes("Row199") && !txt.includes("Row200"), "Table caps at 200 rows and says how many are hidden", txt.slice(-160));
+    const rowKeys = [...walk(t)].filter((n) => n.__node === "frame" && /\.r\d+$/.test(String(propsOf(n).key || ""))).length;
+    ok(rowKeys === 201, "Table draws header plus 200 rows", String(rowKeys)); }
+  { const s = session(); const data = Array.from({ length: 205 }, (_, i) => '["Row' + i + '", ' + i + ']').concat('[["Total", 0]]').join(", ");
+    const t = s.render('root = Card("BigT", [Table(["Name", "N"], [' + data + '], {total: true})])');
+    const txt = textOf(t);
+    ok(txt.includes("+5 more") && txt.includes("Total") && !txt.includes("Row200"), "Table keeps the total row and caps data rows", txt.slice(-180)); }
+  { const s = session(); const data = Array.from({ length: 210 }, (_, i) => '["Row' + i + '", ' + i + ']').join(", ");
+    const t = s.render('root = Card("BigDT", [DataTable(["Name", "N"], [' + data + '], {pageSize: 0})])');
+    const txt = textOf(t);
+    ok(txt.includes("+10 more") && txt.includes("Row199") && !txt.includes("Row200"), "DataTable caps one page at 200 rows and says how many are hidden", txt.slice(-160));
+    const rowKeys = [...walk(t)].filter((n) => n.__node === "frame" && /\.r\d+$/.test(String(propsOf(n).key || ""))).length;
+    ok(rowKeys === 201, "DataTable draws header plus 200 rows", String(rowKeys)); }
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();

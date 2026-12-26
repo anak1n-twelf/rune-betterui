@@ -1,4 +1,4 @@
-// SVG builders for charts. Rune has no canvas: a chart is an SVG handed to Images.FromSvg and drawn
+// SVG builders for charts. OpenCode Desktop has no canvas: a chart is an SVG handed to Images.FromSvg and drawn
 // with ui.image. Text stays out of the SVG (axis labels, legends and centre figures are native
 // ui.text), so type always matches the host and nothing depends on the SVG renderer's fonts.
 // Colors arrive resolved from theme tokens (`Theme.Resolve`) as #RRGGBBAA.
