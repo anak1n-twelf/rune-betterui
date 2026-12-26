@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.12.0 - 2026-12-26
+
+- **Emojis on the board.** An emoji can be the icon of anything (`card ship 🚀 lime: Launch`): the chalk goes back and forth and
+  its colours come out. They also work inside titles, details, arrows and remarks; before, they came out broken in two.
+- **The agent uses them on its own.** Its guide now reaches for an emoji before an icon. With two models and four ordinary
+  questions, none of the 8 drawings had emojis before, and all 8 do now.
+- **Other scripts are written properly.** Hindi, Thai, Arabic and accents made of two characters keep their letters joined,
+  and the boxes are as wide as the words really are.
+
+## 0.11.0 - 2026-12-26
+
+- **Three more boards.** In Settings › BetterUI › *Board style*: **School board** (green, with dusty chalk), **Blueprint** (white pen
+  on drafting blue) and **Notebook** (squared paper, ink and felt markers). *Automatic* is the board you had.
+- **The chalk no longer jumps.** When the graphics card was busy the board stood still and then drew the missed stretch at once.
+  It now catches up over several frames.
+- **The board no longer looks frozen after the title.** While the agent is still writing the rest, the chalk waits beside it.
+- **Lighter on the graphics card.** The board makes at most 120 pictures a second, 60 while the card falls behind or
+  the chalk waits. On a 240 Hz screen it made 240.
+- **Changing the theme in the middle of a drawing keeps drawing** from where the chalk was; before, the rest appeared at once.
+
 ## 0.10.0 - 2026-12-25
 
 - **Cards show again in chats full of screenshots.** Looking for the cards of a chat brought its last messages with every

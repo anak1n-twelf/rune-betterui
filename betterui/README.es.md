@@ -60,7 +60,7 @@ Más de 100 nombres (con alias), unos 75 componentes distintos:
 
 `Table` ocupa todo el ancho de la tarjeta y admite `{striped, compact, total, highlight, caption}`.
 
-**La pizarra** (apagada por defecto, en Ajustes › BetterUI): pide un dibujo o pregunta cómo funciona algo, sin nombrarla, y el agente lo hace con tiza de colores sobre
+**La pizarra** (apagada por defecto, en Ajustes › BetterUI, con cuatro estilos: automático, escolar, plano y cuaderno): pide un dibujo o pregunta cómo funciona algo, sin nombrarla, y el agente lo hace con tiza de colores sobre
 el cuadro de escribir.
 
 **Reacciones** (apagadas por defecto): cuando no queda nada que decir, el agente puede contestar con un solo emoji animado. Tú

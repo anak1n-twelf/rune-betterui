@@ -56,8 +56,8 @@ Real captures from OpenCode Rune, dark theme, default style. The data is made up
 
 All three are off until you turn them on in **Settings › BetterUI**.
 
-- **Board.** Drawings in chalk over the composer: a black board on dark themes, a white one with charcoal on light ones. The
-  agent uses it for drawings, diagrams and explanations of how something works. Save a drawing and open it again in any chat.
+- **Board.** Drawings in chalk over the composer: a black board on dark themes, a white one with charcoal on light ones,
+  or a school board, a blueprint or a notebook. Emojis are coloured in with the chalk 🚀. The agent uses it for drawings, diagrams and explanations of how something works. Save a drawing and open it again in any chat.
   It is drawn in a local page that comes with the plugin and loads nothing from the network.
 - **Reactions.** A closing message may get one animated emoji instead of a sentence. You set how often. The twelve animations
   come with the plugin.

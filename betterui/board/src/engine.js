@@ -31,8 +31,12 @@ function alike(a, b) {
   const go = (a0, a1, b0, b1) => { let bi = a0, bj = b0, n = 0; for (let i = a0; i < a1; i++) for (let j = b0; j < b1; j++) { let k = 0; while (i + k < a1 && j + k < b1 && a[i + k] === b[j + k]) k++; if (k > n) { n = k; bi = i; bj = j; } } return n ? n + go(a0, bi, b0, bj) + go(bi + n, a1, bj + n, b1) : 0; };
   return 2 * go(0, a.length, 0, b.length) / (a.length + b.length || 1);
 }
+// What the eye takes for one letter: an emoji may be several code points (a skin tone, a family, a flag).
+const SEG = new Intl.Segmenter(undefined, { granularity: "grapheme" }), letters = (s) => Array.from(SEG.segment(s), (g) => g.segment);
+const isEmoji = (s) => /\p{Extended_Pictographic}|\p{RI}|\u20E3/u.test(s) && letters(s).length === 1;
 const icons = new Map();
 function icon(name) {
+  if (isEmoji(name)) return ["emoji", [name]];
   name = String(name).toLowerCase().trim().replace(/[_ ]/g, "-");
   if (icons.has(name)) return icons.get(name);
   const asked = name, all = STOCK.icons; let got = null;
@@ -48,7 +52,7 @@ function icon(name) {
   }
   icons.set(asked, got); return got;
 }
-const known = (name) => { name = name.toLowerCase(); return has(STOCK.icons, name) || has(ICONS, name) || name.startsWith("brand:"); };
+const known = (name) => { if (isEmoji(name)) return true; name = name.toLowerCase(); return has(STOCK.icons, name) || has(ICONS, name) || name.startsWith("brand:"); };
 const cleanTone = (t) => { t = has(TONES, t) ? TONES[t] : t; return TONE.has(t) ? t : null; };
 class Node {
   constructor(kind, name = "", o = {}) {
@@ -112,7 +116,8 @@ function read(script) {
       let i = n.words.length - 1; while (i > 0 && !known(n.words[i])) i--;
       n.icon = i > 0 ? n.words.splice(i, 1)[0] : null; n.words = n.words.map((t) => t.replace(/_/g, " "));
     } else if (!["callout", "tag", "art", "grid"].includes(kind) && n.words.length) {
-      n.id = n.words[0]; n.icon = n.words.slice(1).find((v) => v !== "-" && v !== "none") || null;
+      const e = n.words.findIndex(isEmoji), own = e < 0 ? null : n.words.splice(e, 1)[0]; // an emoji is the icon, wherever it stands
+      n.id = n.words[0] || ""; n.icon = own || n.words.slice(1).find((v) => v !== "-" && v !== "none") || null;
       if (n.icon === null && known(n.id) && (n.id.startsWith("brand:") || kind === "icon")) n.icon = n.id;
     }
     if (kind === "callout") { extra.callouts.push(n); continue; }
@@ -237,7 +242,10 @@ function roundArc(a, b, v) {
 
 // ---- letters
 const FONTS = { hand: ["Excalifont", 1.25], clean: ["Nunito", 1.35], loud: ["Lilita One", 1.15], code: ["Comic Shanns", 1.25] }, TITLE = 46, SUB = 23, ZONE = 24, LABEL = 22, DETAIL = 17.5, SMALL = 17;
-function wide(text, size, font = "hand") { const w = STOCK.letters[FONTS[font][0]]; let s = 0; for (const ch of text) { const v = w[ch]; s += v !== undefined ? v : ch.codePointAt(0) > 0x2E80 ? 100 : 62; } return s * size / 100 * 1.015; }
+function wide(text, size, font = "hand") { const w = STOCK.letters[FONTS[font][0]]; let s = 0;
+  // Emojis and other scripts are not in the table: the page measures them.
+  if (STOCK.measure) for (const ch of text) if (w[ch] === undefined) return STOCK.measure(text) * size * 1.015;
+  for (const ch of text) { const v = w[ch]; s += v !== undefined ? v : ch.codePointAt(0) > 0x2E80 ? 100 : 62; } return s * size / 100 * 1.015; }
 function wrap(text, size, room, font) {
   const words = split(text), fill = (limit) => { const rows = []; let now = ""; for (const v of words) { if (now && wide(now + " " + v, size, font) > limit) { rows.push(now); now = v; } else now = (now + " " + v).trim(); } if (now) rows.push(now); return rows; };
   let rows = fill(room); if (rows.length > 1) { let low = mx(words.map((v) => wide(v, size, font))), high = Math.max(room, low); for (let i = 0; i < 9; i++) { const mid = (low + high) / 2; if (fill(mid).length <= rows.length) high = mid; else low = mid; } rows = fill(high); } return rows;
@@ -294,6 +302,7 @@ class Picture {
   round(x, y, r, more) { return this.add({ k: "ellipse", x: x - r, y: y - r, w: 2 * r, h: 2 * r, ...more }); }
   mark(name, x, y, size, tone, inner = null) {
     const got = icon(name), k = size / 24; let strokes = [];
+    if (got && got[0] === "emoji") { this.add({ k: "emoji", x, y, w: size, h: size, text: got[1][0] }); return; }
     for (const d of got ? got[1] : []) { const lines = svg(d).map((l) => thin(l.map(([a, b]) => [x + a * k, y + b * k]), .3)); if (got[0] === "logo") for (const r of solid(lines)) this.line(r, { stroke: null, fill: [tone, 4], rough: 0, closed: true }); else strokes = strokes.concat(lines); }
     const size_ = (r) => r.length > 3 && dist(r[0], r[r.length - 1]) < 1.2 * k ? Math.abs(area(r)) : 0;
     for (const l of by(strokes, (r) => -size_(r))) this.line(l, { stroke: [tone, 4], fill: size_(l) > 9 * k * k ? inner : null, sw: Math.max(1.6, 1.65 * k), rough: 0 });

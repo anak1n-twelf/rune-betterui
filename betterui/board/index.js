@@ -4,6 +4,9 @@
 const ui = require("@opencode/ui");
 const { retries } = require("../retry");
 const MARK = "<!--pizarra", OPEN = /<!--pizarra[ \t]*\r?\n([\s\S]*?)\r?\n-->/g;
+// The flat colour of each board, as in src/board.html and src/styles/.
+const BOARD = { photo: "#201817", dark: "#191a1c", light: "#f9f8f4", escolar: "#1f3b30", plano: "#12345c", cuaderno: "#fbf7ec" };
+const STYLES = ["auto", "escolar", "plano", "cuaderno"];
 const LOW = 340, TALL = 500, NOW = 10;
 
 // The words of one message, whatever shape the server gives it.
@@ -34,29 +37,31 @@ const KEY = "betterui-board", TELL = `The user has the BetterUI board switched o
 Use it on your own, without being asked for "the board", when the user wants a drawing, diagram or sketch, or when you explain how something works, its parts, a flow, a cycle or why something happens. Not for small talk, one-line answers, code edits or reports of work done; data, prices, options and forms are BetterUI cards. Never ASCII art or Mermaid, and never a card and a drawing together. Not when the user's latest message carries [MOBILE_CLIENT_NO_GENUI]: a phone shows no drawing, so explain in words.
 How: one to three sentences, then ONE hidden comment at the very end, not in a code fence. Example:
 <!--pizarra
-title What you learn, like a headline
+title What you learn, like a headline 💡
 sub Optional short line
 row
-  icon you user blue: You
+  icon you 🧑‍💻 blue: You
   card api server: API | checks who you are
   zone data database teal: Storage
     data db: Postgres | orders
-    card cache zap lime big: Cache | 1 ms
+    card cache ⚡ lime big: Cache | 1 ms
 you -> api: asks
 api -> cache: looks first
 api ~> db: only if missing
-callout cache: the trick
+callout cache: the trick 🤫
 key The sentence they will repeat
 -->
-One thing a line, indented two spaces inside its holder. A line is: kind name icon tone: Title | detail. title goes first. Things: card, data, icon, ask (a question), stat, note, code, list. Holders: row, col, zone, steps, cycle, hub, versus, layers, timeline, tree, sequence, funnel, matrix, chart. Icons are Lucide names or brand:github. Tones: lime amber red blue violet teal orange pink grey. Exactly one thing is \`big\`. 5 to 12 things, titles of 1 to 3 words, in the user's language. Arrows \`a -> b: words\`, dashed \`~>\`; never write --> inside. You never give positions. For anything beyond this (charts, trees, sequences) load the betterui-board skill.`;
+One thing a line, indented two spaces inside its holder. A line is: kind name icon tone: Title | detail. title goes first. Things: card, data, icon, ask (a question), stat, note, code, list. Holders: row, col, zone, steps, cycle, hub, versus, layers, timeline, tree, sequence, funnel, matrix, chart. The icon is an emoji whenever one shows the thing itself (☕ 🔥 🔑 📦 🧠 🐛), a brand:github logo for a product, and a Lucide name only when no emoji fits. Every drawing has emojis: people, objects, food, nature, feelings, results. One more may end the title or a callout. Never the same one twice, no country flags. Tones: lime amber red blue violet teal orange pink grey. Exactly one thing is \`big\`. 5 to 12 things, titles of 1 to 3 words, in the user's language. Arrows \`a -> b: words\`, dashed \`~>\`; never write --> inside. You never give positions. For anything beyond this (charts, trees, sequences) load the betterui-board skill.`;
 
 // `deps`: recent (a session's last messages, newest first, or null while unknown), t, warn, later, say, motion, isDark and the stores on, pace and tall.
 exports.mount = (ctx, deps) => {
   const svc = (n) => { try { return ctx.GetService(n); } catch (e) { return null; } };
   const Server = svc("Server"), Sessions = svc("Sessions"), Embeds = svc("Embeds"), Theme = svc("Theme"), Fs = svc("App");
-  const { t, on, pace, tall } = deps, warn = (what, e) => deps.warn("board " + what, e);
-  const mode = () => (!deps.isDark() ? "light" : deps.overPhoto && deps.overPhoto() ? "photo" : "dark");
-  const BOARD = { photo: "#201817", dark: "#191a1c", light: "#f9f8f4" };
+  const { t, on, pace, tall, style } = deps, warn = (what, e) => deps.warn("board " + what, e);
+  const auto = () => (!deps.isDark() ? "light" : deps.overPhoto && deps.overPhoto() ? "photo" : "dark");
+  // The user's board: "auto" is the slate or the white board, by the app's theme. The others are the same on every theme.
+  const picked = () => { let v; try { v = style && style.Get(); } catch (e) { } return STYLES.includes(v) ? v : "auto"; };
+  const mode = () => (picked() === "auto" ? auto() : picked());
   const changed = ctx.CreateSignal(), log = [];
   const note = (what) => { if (!deps.log) return; log.push(Date.now() % 1e6 + " " + what); task.spawn(async () => { try { await Fs.WriteDataFileAsync("log.txt", log.join("\n")); } catch (e) { } }); };
   const able = () => { try { return !!Embeds && Embeds.Available() !== false; } catch (e) { return !!Embeds; } };
@@ -263,6 +268,15 @@ exports.mount = (ctx, deps) => {
     return ui.box(Object.assign({ key: "betterui.board", w: "full", clip: true }, look), [ui.embed({ key: "betterui.board.e", embed, w: "full", h: high, shrink: false, radius: 14, label: it && it.script ? spoken(it.script) || t("boardTitle") : t("boardTitle") })]);
   } });
 
+  const styleSelect = () => ui.select({
+    key: "betterui.board.style", value: picked(), options: STYLES.map((id) => ({ value: id, label: t("boardStyle_" + id) })),
+    onChange: (event) => {
+      const v = event && event.value; if (!STYLES.includes(v) || v === picked()) return;
+      try { style.Set(v); } catch (e) { warn("style", e); }
+      if (embed && ready) post({ type: "mode", mode: mode() });
+      changed.Fire();
+    },
+  });
   // The settings page's control: one chalk at its own pace, up to the whole drawing at once.
   const paceRow = () => {
     const v = chosen();
@@ -279,8 +293,9 @@ exports.mount = (ctx, deps) => {
     const it = routed && seen.get(routed);
     if (!isOn()) turn(true); else if (it && it.script) { it.closed = false; it.was = true; it.live = true; sent = ""; changed.Fire(); }
   } });
-  return { isOn, able, turn, show, chat: () => routed, showing, waiting, paceRow, version: () => changed.Version() + ":" + (isOn() ? 1 : 0) + ":" + chosen() };
+  return { isOn, able, turn, show, chat: () => routed, showing, waiting, paceRow, styleSelect, version: () => changed.Version() + ":" + (isOn() ? 1 : 0) + ":" + chosen() + ":" + picked() };
 };
 exports.OPEN = OPEN;
+exports.BOARD = BOARD;
 exports.textOf = textOf;
 exports.spoken = spoken;
