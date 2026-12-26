@@ -1,57 +1,61 @@
 # BetterUI
 
-Respuestas interactivas para OpenCode Rune: gráficos, tablas, líneas de tiempo, formularios y opciones que responden,
-dibujados como tarjetas nativas bajo el mensaje del modelo.
+Respuestas interactivas para OpenCode Rune. El modelo escribe un programa pequeño dentro de un comentario oculto
+`<!--betterui … -->`; el plugin lo valida contra un catálogo cerrado y lo dibuja como una tarjeta nativa bajo la
+respuesta. Lo que eliges o escribes vuelve al modelo como tu siguiente mensaje.
 
-El modelo escribe un programa pequeño dentro de un comentario oculto `<!--betterui … -->`. El plugin lo valida contra un
-catálogo cerrado y lo dibuja con los componentes nativos de Rune. Lo que eliges o escribes vuelve al modelo como tu
-siguiente mensaje. El modelo no ejecuta código: no hay HTML, JavaScript, bucles ni acceso al equipo.
+La visión general, los pasos de instalación, un prompt de instalación con agente y el catálogo están en el
+[README del repositorio](../README.md). Esta carpeta es el plugin.
 
-<p align="center"><img src="docs/images/hero.png" width="720" alt="Tarjeta de BetterUI con tres métricas, un gráfico de área y dos sugerencias"></p>
+| Archivo | Qué es |
+| --- | --- |
+| [`docs/REFERENCE.md`](docs/REFERENCE.md) | Catálogo completo y sintaxis, versión por versión |
+| [`skill/betterui/SKILL.md`](skill/betterui/SKILL.md) | La skill que enseña la sintaxis al modelo |
+| [`skill/betterui-board/SKILL.md`](skill/betterui-board/SKILL.md) | La guía completa para dibujar en la pizarra |
+| [`skill/betterui/CATALOG.md`](skill/betterui/CATALOG.md) | Los componentes menos comunes; el modelo los lee solo si hace falta |
+| [`server/`](server) | Parte del servidor: probabilidades exactas para las reacciones y Markdown plano en el móvil. Incluida al instalar el paquete |
+| [`board/`](board) | La pizarra: dibujos con tiza sobre el cuadro de escribir (apagada por defecto). Créditos en [`board/NOTICE`](board/NOTICE) |
+| [`PRIVACY.md`](PRIVACY.md) | Qué se guarda y qué llega al modelo |
+| [`CHANGELOG.md`](CHANGELOG.md) | Notas de cada versión |
+| [`README.md`](README.md) | English |
 
-Más capturas (tabla, tiempo, opciones, formulario, DataTable y ajustes) en el [README principal](../README.md#tour).
+## Instalar y actualizar
 
-## Instalar
+```sh
+opencode plugin add github:anak1n-twelf/rune-betterui#main
+```
 
-1. Descarga `betterui-*.zip` de la [última versión](https://github.com/anak1n-twelf/rune-betterui/releases/latest) y
-   extráelo en `%APPDATA%\rune-opencode\plugins` (o en la carpeta de `--plugin-dir`), de modo que quede
-   `%APPDATA%\rune-opencode\plugins\betterui\plugin.toml`. El zip ya trae la carpeta `betterui`.
-2. Reinicia Rune y activa el plugin cuando lo pida. Requiere OpenCode Rune con contrato de plugins **1.22**.
-3. Enseña al modelo: copia `betterui/skill/betterui/` y `betterui/skill/betterui-board/` en `%USERPROFILE%\.config\opencode\skills\`. Sin la
-   skill, el modelo no sabe que existe el comentario.
-4. Pide algo visual: *«compara estos tres planes en una tabla»*, *«muéstrame las ventas como gráfico»*.
+El paquete incluye la parte GUI y la parte del servidor. No instala las dos skills de `skill/`: copia
+`skill/betterui/` y `skill/betterui-board/` en `%USERPROFILE%\.config\opencode\skills\`
+(`~/.config/opencode/skills/` en macOS y Linux). Con `#main`, OpenCode busca actualizaciones al arrancar y cada
+24 horas. Sin `#main`, ejecuta `opencode plugin update`; quita el paquete con
+`opencode plugin remove github:anak1n-twelf/rune-betterui#main`.
 
-No copies el plugin en la carpeta de la aplicación ni lo actives a la vez desde el perfil y desde `--plugin-dir`.
+Antes de instalar el paquete, elimina las copias manuales: la carpeta `betterui` extraída del zip en
+`%APPDATA%\rune-opencode\plugins` y la parte del servidor manual en
+`%USERPROFILE%\.config\opencode\plugins\betterui-reactions`. OpenCode rechaza un segundo plugin con el mismo ID
+y el paquete no carga. Las actualizaciones conservan tus skills en `~/.config/opencode` y los almacenes del plugin
+en Rune.
 
-## Qué incluye
+El zip de la última versión sigue siendo la alternativa manual: extráelo en `%APPDATA%\rune-opencode\plugins`,
+activa BetterUI, copia `server/` en `%USERPROFILE%\.config\opencode\plugins\betterui-reactions` para la parte
+del servidor y copia las dos skills.
 
-Más de 100 nombres (con alias), unos 75 componentes distintos:
+Requiere OpenCode Rune con contrato de plugins 1.22.
 
-- **Estructura:** Card, Section, Columns, Grid, Tabs, Accordion, Kanban…
-- **Contenido:** Markdown, Code, DiffCard, Timeline, Steps, Gallery, Carousel, Video, Sources…
-- **Datos:** Metrics, gráficos de línea, área, barras, apiladas, donut, embudo, dispersión y mapa de calor, Table y
-  DataTable (búsqueda, orden, paginación y copiar CSV).
-- **Entrada:** Choice, Form con validación, Wizard, Slider, Select, MultiSelect, Checklist…
+## Reacciones, memes y la parte del servidor
 
-`Table` ocupa todo el ancho de la tarjeta y admite `{striped, compact, total, highlight, caption}`.
+Todo apagado por defecto, en Ajustes › BetterUI.
 
-**La pizarra** (apagada por defecto, en Ajustes › BetterUI): pide un dibujo o pregunta cómo funciona algo, sin nombrarla, y el agente lo hace con tiza de colores sobre
-el cuadro de escribir.
+- **Reacciones:** cuando no queda nada que decir, el agente puede contestar con un solo emoji animado. Tú eliges cada
+  cuánto. Las doce animaciones vienen dentro del plugin (Noto Animated Emoji, de Google, CC BY 4.0,
+  [`emoji/NOTICE`](emoji/NOTICE)): no se descarga nada.
+- **Memes:** con tu propia clave gratuita de GIPHY, algunas reacciones son un GIF. Si pides uno («muéstrame un meme»),
+  sale siempre.
+- **Parte del servidor:** incluida al instalar con `opencode plugin add`. Para el zip, copia `server/` en
+  `%USERPROFILE%\.config\opencode\plugins\betterui-reactions` y reinicia el servidor de OpenCode. Sortea las
+  reacciones fuera del modelo y le avisa cuando un mensaje llega del móvil, que no dibuja tarjetas. Sin ella las
+  reacciones siguen funcionando, con probabilidades que estima el modelo. Si pasas del zip al paquete, elimina esa
+  carpeta antes.
 
-**Reacciones** (apagadas por defecto): cuando no queda nada que decir, el agente puede contestar con un solo emoji animado. Tú
-eliges cada cuánto. Las doce animaciones vienen dentro del plugin
-(Noto Animated Emoji, de Google, CC BY 4.0): no se descarga nada.
-
-**Memes** (apagados por defecto): con tu propia clave gratuita de GIPHY, algunas reacciones son un GIF. Si pides uno, sale siempre.
-
-**Parte del servidor** (opcional): copia `server/` en `%USERPROFILE%\.config\opencode\plugins\betterui-reactions` y reinicia el
-servidor de OpenCode. Sortea las reacciones fuera del modelo y le avisa cuando un mensaje llega del móvil, que no dibuja tarjetas.
-Cópiala otra vez al actualizar BetterUI.
-
-Además: 17 estilos (uno para oscuro y otro para claro), tarjetas que se pueden ampliar, fijar, copiar e importar, y
-estado compartido entre las tarjetas de un chat.
-
-## Más
-
-- [Referencia completa](docs/REFERENCE.md) (en inglés) · [Privacidad](PRIVACY.md) · [Cambios](CHANGELOG.md)
-- Licencia MIT, salvo las partes que indican [`board/NOTICE`](board/NOTICE) y [`emoji/NOTICE`](emoji/NOTICE).
+Licencia: MIT, salvo las partes que indican [`board/NOTICE`](board/NOTICE) y [`emoji/NOTICE`](emoji/NOTICE).
