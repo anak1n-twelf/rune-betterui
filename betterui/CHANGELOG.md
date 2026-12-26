@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.9.2 - 2026-12-25
+
+- **`KeyValue` with long values no longer runs over its labels.** A value that is a sentence wraps in a column of its own,
+  with the labels beside it. Short values stay as they were.
+
 ## 0.9.1 - 2026-12-25
 
 - **Cards no longer go missing in the first answer of a chat.** With the board or the reactions on, a notice with their

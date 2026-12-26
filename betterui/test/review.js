@@ -22,6 +22,13 @@ const card = (s, code, more) => s.reg.blocks[0].render(null, Object.assign({ cod
   { const s = loadPlugin(); const code = 'root = Card("A", [b, t])\n$n = 0\nt = Text("n=" + $n)\nb = Button("Go", seq(set($n, 5), seq(copy("c"), reply("sent"))))'; pressable(card(s, code), "Go").onPress({}); await settle();
     ok(s.prompts.join() === "sent" && s.copies.join() === "c" && words(card(s, code)).includes("n=5"), "a normal seq still does everything", s.prompts, s.copies); }
 
+  // a fact whose value is a sentence: it wraps in a column of its own instead of running over its label
+  { const long = "engine 0.1.89 to 0.1.94: fixes prefill crashes on 6-16 GB cards", at = (code, key) => named(card(loadPlugin(), code), key);
+    const rows = 'root = Card("K", [KeyValue([["Strata", "' + long + '"], ["Risk", "' + long + '", "warning"], ["Status", "Ready", "success"], ["Owner", "Ana"]])])', key = (k) => { const t = card(loadPlugin(), rows); return [...walk(t)].map(props).find((p) => String(p.key || "").endsWith(k)) || {}; };
+    ok(key(".v0").wrap === true && key(".v0").textAlign === "start" && key(".vc0").w === 0 && key(".vc0").grow > key(".kc0").grow && key(".kc0").w === 0, "a long fact wraps beside its label", key(".v0"), key(".vc0"));
+    ok(key(".v1").wrap === true && key(".v1").h === undefined, "so does a long one with a tone, which is no badge then", key(".v1")); ok(key(".v2").h === 20, "a short one with a tone is still a badge", key(".v2"));
+    const short = [...walk(card(loadPlugin(), 'root = Card("K", [KeyValue([["Owner", "Ana"]])])'))].map(props).find((p) => String(p.key || "").endsWith(".v0")); ok(short.textAlign === "end" && short.wrap === true, "short facts stay at the end", short); }
+
   // 2. a part that can't be read
   { const r = L.readStatements('root = Card("A", [a, b, c])\na = Metric("x", 1\nb = Text("ok")\nc = Text("open)\nd = Text("last")');
     ok(r.stmts.map((x) => x.name).join() === "root,b,d" && r.broken.map((x) => x.line + x.name).join() === "2a,4c", "goes on at the next statement", r.stmts.map((x) => x.name), r.broken); }

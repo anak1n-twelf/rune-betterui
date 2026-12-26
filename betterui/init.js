@@ -47,7 +47,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Sessions = svc("Sessions");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.9.1", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.9.2", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   const blocks = new Map();

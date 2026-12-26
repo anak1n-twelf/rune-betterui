@@ -984,18 +984,28 @@ function create(h) {
     ].filter(Boolean));
   };
 
+  // A value that is a sentence gets a column of its own beside the labels and reads from the left; short ones stay at the end.
+  const KV_LONG = 36;
+  const inkOf = (tone) => { const tn = toneOf(tone); return tn.fg === "text-weak" ? "text-base" : tn.ink; };
   C.KeyValue = (a, path) => {
-    const raw = listOf(unbind(a[0]));
-    return ui.frame({ key: path, w: "full", direction: "col" }, raw.map((r, i) => {
+    const rows = listOf(unbind(a[0])).map((r) => {
       const v = unbind(r);
-      const k = Array.isArray(v) ? v[0] : isTable(v) ? (v.label || v.key || v.name) : v;
-      const val = Array.isArray(v) ? v[1] : isTable(v) ? v.value : "";
-      const tone = Array.isArray(v) ? v[2] : isTable(v) ? v.tone : undefined;
-      const value = isTable(unbind(val)) && unbind(val).comp ? comp(unbind(val), path + ".v" + i) :
-        tone ? badgeNode(val, tone, path + ".v" + i) : text(val, { size: 13.5, weight: "medium", color: "text-strong", lineHeight: 20, textAlign: "end" }, { key: path + ".v" + i, selectable: true, shrink: true });
-      const fr = { key: path + "." + i, direction: "row", w: "full", py: 9, gap: 12, align: "center" };
+      const val = unbind(Array.isArray(v) ? v[1] : isTable(v) ? v.value : "");
+      return { k: Array.isArray(v) ? v[0] : isTable(v) ? (v.label || v.key || v.name) : v, val, tone: Array.isArray(v) ? v[2] : isTable(v) ? v.tone : undefined, node: isTable(val) && !!val.comp };
+    });
+    const long = (r) => !r.node && str(r.val).length > KV_LONG;
+    const wide = rows.some(long);
+    return ui.frame({ key: path, w: "full", direction: "col" }, rows.map((r, i) => {
+      const value = r.node ? comp(r.val, path + ".v" + i) :
+        r.tone && !long(r) ? badgeNode(r.val, r.tone, path + ".v" + i) :
+        text(r.val, { size: 13.5, weight: "medium", color: r.tone ? inkOf(r.tone) : "text-strong", lineHeight: 20, textAlign: wide ? "start" : "end", wrap: true }, { key: path + ".v" + i, selectable: true, shrink: true });
+      const fr = { key: path + "." + i, direction: "row", w: "full", py: 9, gap: wide ? 16 : 12, align: wide ? "start" : "center" };
       if (i > 0) { fr.borderSides = [1, 0, 0, 0]; fr.border = P.line; }
-      return ui.frame(fr, [text(k, { size: 12.5, color: "text-weak", lineHeight: 20 }, { key: path + ".k" + i, grow: 1, shrink: true }), value]);
+      const label = (o) => text(r.k, { size: 12.5, color: "text-weak", lineHeight: 20, wrap: true }, Object.assign({ key: path + ".k" + i, shrink: true }, o));
+      return ui.frame(fr, wide ? [
+        ui.col({ key: path + ".kc" + i, grow: 2, w: 0, minW: 0, shrink: true }, [label({ w: "full" })]),
+        ui.col({ key: path + ".vc" + i, grow: 5, w: 0, minW: 0, shrink: true, align: "start" }, [value]),
+      ] : [label({ grow: 1 }), value]);
     }));
   };
   C.Facts = C.KeyValue;
