@@ -1,5 +1,6 @@
 {
   "sent": "Enviado: {{text}}",
+  "sentOk": "Respuesta enviada",
   "change": "Cambiar",
   "choose": "Elegir…",
   "total": "total",
@@ -124,5 +125,11 @@
   "savedFull": "Ya hay {{n}} guardadas, el máximo. Borra una para guardar otra.",
   "boardFailed": "No se pudo abrir la pizarra. Inténtalo de nuevo.",
   "chart": "Gráfico",
-  "trend": "Tendencia"
+  "trend": "Tendencia",
+  "moreRows": "+{{n}} más",
+  "altSeries": "Serie {{n}}",
+  "altImage": "Imagen",
+  "altVideo": "Vídeo",
+  "altStepperDec": "Disminuir",
+  "altStepperInc": "Aumentar"
 }

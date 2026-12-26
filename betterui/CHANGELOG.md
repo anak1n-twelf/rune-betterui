@@ -1,5 +1,27 @@
 # Changelog
 
+## Unreleased
+
+- **A failed send stays unsent.** A card now checks `Server.CanWrite()` and treats an HTTP error response
+  (`ok: false` or status 400 or more) as a failed send: the answer rolls back, an error toast shows and the failure is
+  announced. While a `multi` card has a send in flight, a second press is ignored. The \"Ask to fix it\" button shares the
+  same send path.
+- **Install with `opencode plugin add`.** The repository root now has a `package.json` (version 0.9.3, Node >= 22.18)
+  whose `exports["./gui-experimental"]` points at `betterui/plugin.toml`, so `opencode plugin add
+  github:anak1n-twelf/rune-betterui#main` works on OpenCode Desktop. The optional server half is not part of the plugin
+  package; it stays in the repository and release zip.
+- **Release check.** `dev/verify.mjs` checks package and manifest versions, contract, syntax, locale key parity and
+  unexpected bundled fonts (the board's `hand.woff2` is allowed). CI and the release workflow run it; CI also validates
+  props against the host types and runs the suites under contracts 1.22 and 1.21.
+- **Large tables stay fast.** `Table` and each `DataTable` page draw at most 200 rows and then a `+N more` row; a
+  `Table` total row is kept. `DataTable` builds its CSV only when Copy CSV is pressed.
+- **Accessibility and translations.** Screen readers hear the result of sending and copying (`App.Announce`); Stepper
+  buttons, unnamed chart series and image/video fallback labels are translated instead of hardcoded.
+- **OpenCode Desktop docs.** README (English and Spanish), install/update steps, issue and PR templates, SECURITY,
+  PRIVACY and CONTRIBUTING now describe OpenCode Desktop and the new package install.
+- **Tests:** the fake host returns `ServerResponse` objects, can hold prompts and toggle `Server.CanWrite`; failed-send,
+  double-click, announcement, label and table-row-cap cases are covered.
+
 ## 0.9.3 - 2026-12-25
 
 - **The board no longer waits forever for its first chalk.** Folded away, the page could be left without frames, and it

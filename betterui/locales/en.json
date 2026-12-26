@@ -1,5 +1,6 @@
 {
   "sent": "Sent: {{text}}",
+  "sentOk": "Reply sent",
   "change": "Change",
   "choose": "Choose…",
   "total": "total",
@@ -124,5 +125,11 @@
   "savedFull": "{{n}} cards are saved, the most there can be. Delete one to save another.",
   "boardFailed": "The board could not open. Try again.",
   "chart": "Chart",
-  "trend": "Trend"
+  "trend": "Trend",
+  "moreRows": "+{{n}} more",
+  "altSeries": "Series {{n}}",
+  "altImage": "Image",
+  "altVideo": "Video",
+  "altStepperDec": "Decrease",
+  "altStepperInc": "Increase"
 }

@@ -1,7 +1,7 @@
 <#
-  Loads BetterUI in an isolated OpenCode Rune instance and prints what Rune logs about it.
-  It never touches your normal Rune: its own data lives under a scratch RUNE_DIRS_ROOT.
-  Close the Rune app you are using first: the isolated instance replaces the OpenCode background service.
+  Loads BetterUI in an isolated OpenCode Desktop instance and prints what it logs about it.
+  It never touches your normal OpenCode Desktop: its own data lives under a scratch RUNE_DIRS_ROOT.
+  Close the OpenCode Desktop app you are using first: the isolated instance replaces the OpenCode background service.
 
   .\dev\check.ps1
   .\dev\check.ps1 -Seconds 15 -Keep            # leave the window open (prints its pid)
@@ -11,7 +11,7 @@ param(
   [string[]]$Only = @('betterui'),
   [int]$Seconds = 12,
   [switch]$Keep,
-  [string]$Exe = "$env:LOCALAPPDATA/Programs/OpenCode Rune/opencode-desktop.exe",
+  [string]$Exe = $(if (Test-Path "$env:LOCALAPPDATA/Programs/OpenCode Desktop/opencode-desktop.exe") { "$env:LOCALAPPDATA/Programs/OpenCode Desktop/opencode-desktop.exe" } elseif (Test-Path "$env:LOCALAPPDATA/Programs/OpenCode Rune/opencode-desktop.exe") { "$env:LOCALAPPDATA/Programs/OpenCode Rune/opencode-desktop.exe" } else { "$env:LOCALAPPDATA/Programs/OpenCode Desktop/opencode-desktop.exe" }),
   [string]$Root = "$env:TEMP\rune-plugin-check"
 )
 $ErrorActionPreference = 'Stop'

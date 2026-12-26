@@ -1,4 +1,4 @@
-// Fake Rune host for BetterUI tests: loads the real init.js, records ui.* calls, checks props
+// Fake OpenCode Desktop host for BetterUI tests: loads the real init.js, records ui.* calls, checks props
 // against the host's types (opencode.d.ts) and keeps every press handler.
 const fs = require("fs");
 const path = require("path");
@@ -31,12 +31,18 @@ if (dts && fs.existsSync(dts)) {
 }
 
 // ---- fake ui
+// The 1.21 host has no slider/tabs/collapsible/dragItem/dropZone/video/rich/diffView/genUi:
+// loadPlugin({contract: "1.21"}) or BETTERUI_CONTRACT=1.21 hides them to exercise the fallbacks.
+const HIDE_121 = ["slider", "tabs", "collapsible", "dragItem", "dropZone", "video", "rich", "diffView", "genUi"];
+const ENV_CONTRACT = process.env.BETTERUI_CONTRACT || "1.22";
+let hidden = ENV_CONTRACT === "1.21" ? new Set(HIDE_121) : new Set();
 const problems = [];
 const pressables = [];
 const isPlain = (v) => v && typeof v === "object" && !Array.isArray(v) && !v.__node;
 const ui = new Proxy({}, {
   get(_, name) {
     if (typeof name !== "string") return undefined;
+    if (hidden.has(name)) return undefined;
     return (...args) => {
       if (allowed && !allowed[name]) problems.push(`ui.${name} does not exist in the host types`);
       for (const a of args) if (isPlain(a)) {
@@ -59,10 +65,14 @@ Module._load = function (req, parent, isMain) {
 };
 function loadPlugin(opts) {
   opts = opts || {};
+  const contract = opts.contract || process.env.BETTERUI_CONTRACT || "1.22";
+  hidden = contract === "1.21" ? new Set(HIDE_121) : new Set();
   for (const k of Object.keys(require.cache)) if (k.startsWith(ROOT) && !k.includes(path.sep + "test" + path.sep)) delete require.cache[k];
   const factory = require(path.join(ROOT, "init"));
   const reg = { blocks: [], slots: [], actions: [], settings: [], pills: [], pages: [], panels: [], dialogs: [], commands: [], menuItems: [] };
   const prompts = [];
+  const pendingPrompts = [];
+  const announcements = [];
   const copies = [];
   const clipboardCopies = [];
   const toasts = [];
@@ -71,15 +81,36 @@ function loadPlugin(opts) {
   const submittedFns = [];
   const store = opts.store || {};
   const named = opts.named || {};
-  const calls = { savedGets: 0, released: [], svgs: 0, warns: [] };
+  const calls = { savedGets: 0, released: [], svgs: 0, warns: [], promptCalls: 0 };
   const redraws = signal();
   const routedChanged = signal();
   const connected = signal();
   const themeChanged = signal();
+  const localeChanged = signal();
   const events = [];
   const host = { locale: "en", images: {}, videoFailed: {}, routed: null, session: { messagesVersion: 1, busy: false } };
   const services = {
-    Server: { EncodeUri: encodeURIComponent, RequestAsync: async (method, url, body) => { if (/\/prompt$/.test(url)) prompts.push(body && body.text); return {}; }, Resource: opts.resource || (() => ({ Value: () => null, Loading: () => false })), Connected: connected, OnEvent: (prefix) => { const s = signal(); events.push({ prefix, fire: s.Fire }); return s; } },
+    // promptResult: ServerResponse the POST /prompt returns (e.g. {ok:false, status:500} to simulate a
+    // failed send); holdPrompt: keep prompt POSTs pending until resolvePrompts() lets them finish.
+    Server: {
+      EncodeUri: encodeURIComponent,
+      RequestAsync: (method, url, body) => {
+        if (!/\/prompt$/.test(url)) return Promise.resolve({ ok: true, status: 200, json: {} });
+        calls.promptCalls++;
+        const res = typeof opts.promptResult === "function" ? opts.promptResult(body) : (opts.promptResult || { ok: true, status: 200, json: {} });
+        const finish = () => {
+          if (res instanceof Error) throw res;
+          if (res && res.ok !== false && !(typeof res.status === "number" && res.status >= 400)) prompts.push(body && body.text);
+          return res;
+        };
+        if (opts.holdPrompt) return new Promise((resolve, reject) => { pendingPrompts.push(() => { try { resolve(finish()); } catch (e) { reject(e); } }); });
+        return Promise.resolve().then(finish);
+      },
+      CanWrite: () => (typeof opts.canWrite === "function" ? !!opts.canWrite() : opts.canWrite !== false),
+      Resource: opts.resource || (() => ({ Value: () => null, Loading: () => false })),
+      Connected: connected,
+      OnEvent: (prefix) => { const s = signal(); events.push({ prefix, fire: s.Fire }); return s; },
+    },
     Sessions: opts.noRouted ? { Get: () => host.session } : { Get: () => host.session, Routed: () => host.routed ? { id: host.routed } : null, RoutedChanged: routedChanged },
     Store: {
       SessionValue: (name, def) => {
@@ -101,7 +132,13 @@ function loadPlugin(opts) {
     Dialog: { Open: (id, props) => { openedDialogs.push({ id, props: props || {} }); }, Close: () => {} },
     Layout: { OpenPanel: (id) => { openedPanels.push(id); }, TogglePanel: (id) => { openedPanels.push(id); }, PanelState: () => "closed" },
     Composer: opts.noComposer ? null : { Submitted: { Connect: (f) => { submittedFns.push(f); return { Disconnect() {} }; } } },
-    Embeds: opts.embeds || null, I18n: null, App: opts.app ? { Locale: () => host.locale, ReducedMotion: () => false } : null, Console: { Log() {}, Warn: (m) => { pluginWarns.push(String(m)); calls.warns.push(String(m)); } }, Contracts: { Provide() {} },
+    Embeds: opts.embeds || null, I18n: null,
+    App: {
+      Locale: () => host.locale, ReducedMotion: () => false,
+      Announce: (message, politeness) => { announcements.push({ message: String(message), politeness: politeness || "polite" }); },
+      LocaleChanged: localeChanged,
+    },
+    Console: { Log() {}, Warn: (m) => { pluginWarns.push(String(m)); calls.warns.push(String(m)); } }, Contracts: { Provide() {} },
   };
   const ctx = {
     GetService: (n) => services[n] || null,
@@ -113,7 +150,14 @@ function loadPlugin(opts) {
   };
   factory(ctx);
   const submit = (ev) => { for (const f of submittedFns) f(ev); };
-  return { reg, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit, calls, host, redraws, connected, themeChanged, events, routedChanged };
+  const resolvePrompts = async () => {
+    for (let round = 0; round < 5 && pendingPrompts.length; round++) {
+      const batch = pendingPrompts.splice(0);
+      for (const done of batch) done();
+      await tick(); await tick();
+    }
+  };
+  return { reg, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit, resolvePrompts, calls, host, redraws, connected, themeChanged, localeChanged, events, routedChanged, announcements, contract };
 }
 function signal() {
   let ver = 0; const cbs = [];
@@ -137,4 +181,4 @@ let photoNow = false;
 const pluginWarns = [];
 const tick = () => new Promise((r) => setImmediate(r));
 
-module.exports = { loadPlugin, newView, problems, pressables, pluginWarns, tick, setDark: (d) => { darkNow = d; }, photo: (on) => { photoNow = on; }, ROOT };
+module.exports = { loadPlugin, newView, problems, pressables, pluginWarns, tick, setDark: (d) => { darkNow = d; }, photo: (on) => { photoNow = on; }, ROOT, contract: ENV_CONTRACT };

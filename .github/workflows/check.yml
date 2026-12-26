@@ -16,4 +16,41 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
-      - run: sh dev/check.sh
+      - name: Package, manifest, syntax and locales
+        run: node dev/verify.mjs
+      - name: Render and behavior tests (contracts 1.22 and 1.21)
+        run: sh dev/check.sh
+      - name: Validate props against host types
+        run: |
+          set -eu
+          repo="$PWD"
+          work="$RUNNER_TEMP/opencode-types"
+          rm -rf "$work"
+          mkdir -p "$work"
+          cd "$work"
+          if ! npm pack @opencode/plugin@2.6 >/dev/null 2>npm-pack.err; then
+            echo "::warning::npm pack @opencode/plugin@2.6 failed; skipping prop validation"
+            cat npm-pack.err
+            exit 0
+          fi
+          tarball=$(ls -1 *.tgz 2>/dev/null | head -n 1 || true)
+          if [ -z "$tarball" ]; then
+            echo "::warning::npm pack produced no tarball; skipping prop validation"
+            exit 0
+          fi
+          tar -xzf "$tarball"
+          dts=$(find . -type f -path '*/gui-experimental/opencode.d.ts' | head -n 1 || true)
+          if [ -z "$dts" ]; then
+            dts=$(grep -rl "interface UiLibrary" . --include='*.d.ts' | head -n 1 || true)
+          fi
+          if [ -z "$dts" ]; then
+            dts=$(find . -type f -path '*gui*' -name '*.d.ts' | head -n 1 || true)
+          fi
+          if [ -z "$dts" ]; then
+            echo "::warning::no gui .d.ts found in $tarball; skipping prop validation"
+            exit 0
+          fi
+          echo "Validating props against $work/${dts#./}"
+          cd "$repo"
+          BETTERUI_DTS="$work/${dts#./}" node betterui/test/smoke.js
+          BETTERUI_DTS="$work/${dts#./}" node betterui/test/behavior.js

@@ -10,8 +10,9 @@ distributed under that license, and that you have the rights needed to submit it
 - A new component needs: its implementation in `betterui/components.js`, an entry in `betterui/skill/betterui/SKILL.md`
   (the model only uses what the skill documents), a program in `betterui/test/programs/`, and a line in the
   `CHANGELOG.md`.
-- Run `sh dev/check.sh` (offline tests, no Rune needed). On Windows, `dev/check.ps1` also loads the plugin in an
-  isolated Rune instance. Then load it and look at the card you changed, in dark and light.
+- Run `node dev/verify.mjs` and `sh dev/check.sh` (offline tests, no OpenCode Desktop needed). On Windows, `dev/check.ps1`
+  also loads the plugin in an isolated OpenCode Desktop instance. Then load it and look at the card you changed, in dark
+  and light.
 - Do not commit credentials, session ids, real chat content or personal absolute paths.
 
 ## Reports

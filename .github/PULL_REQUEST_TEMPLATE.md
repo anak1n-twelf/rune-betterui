@@ -2,8 +2,8 @@
 
 ## Test plan
 
-- [ ] `sh dev/check.sh` passes
-- [ ] Loaded the plugin in OpenCode Rune and looked at the card I changed, in dark and light
+- [ ] `node dev/verify.mjs` and `sh dev/check.sh` pass
+- [ ] Loaded the plugin in OpenCode Desktop and looked at the card I changed, in dark and light
 - [ ] New user-facing strings are in `betterui/locales/en.json` and `betterui/locales/es.json`
 - [ ] New components are documented in `betterui/skill/betterui/SKILL.md`
 - [ ] No real session ids, chat content, credentials, or personal paths

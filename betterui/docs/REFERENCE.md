@@ -2,9 +2,9 @@
 
 Full catalog and syntax notes, version by version. For an overview, see the [README](../README.md).
 
-Generative UI for OpenCode Rune, in the shape of ChatGPT's interactive answers: the model writes a
+Generative UI for OpenCode Desktop, in the shape of ChatGPT's interactive answers: the model writes a
 small program in a hidden `<!--betterui … -->` comment, the plugin checks it against a closed
-catalog and draws it under the reply with Rune's native parts. State lives in the plugin; the user's choices and
+catalog and draws it under the reply with OpenCode Desktop's native parts. State lives in the plugin; the user's choices and
 form answers come back to the model as their next message. No HTML and no JavaScript from the
 model, no loops, no host access.
 
@@ -149,14 +149,15 @@ Models only use the comment if they know it. Copy the folders `skill/betterui/` 
 - `Video` takes an `http(s)` address or a local file (relative to the plugin, or confined to the workspace).
   It refuses `/api/...` server paths in any form, other schemes (`file:`, `javascript:`...), UNC paths and `..`.
   Its `poster` takes an `http(s)` address, a `data:image` or a plugin-relative file, with the same refusals.
-- Requires the OpenCode Rune plugin contract 1.22 (`plugin.toml` `contract = "1.22"`); it uses
+- Requires the OpenCode Desktop plugin contract 1.22 (`plugin.toml` `contract = "1.22"`); it uses
   `ui.slider`, `ui.tabs`, `ui.collapsible`, `ui.markdown.onLink` and `Composer.Submitted`.
-- Rune 1.1.1+ capability manifest: `server-write` sends a card's answer back to the session and keeps the board and
+- OpenCode Desktop capability manifest: `server-write` sends a card's answer back to the session and keeps the board and
   reactions notes in a chat's instructions; `embeds` draws the board in a local page; `network` asks GIPHY for memes, and
   `secrets` keeps your GIPHY key. The board, reactions and memes are off by default. Copying uses `System.CopyText`; no
   clipboard-read, filesystem-write, process, windows or browser access is requested.
 - A statement that can't be read is left out and the rest is drawn, with a notice that names the line and can ask for a fix.
 - One press sends one message at most and runs up to 50 actions. The Saved panel holds 60 cards and refuses the next one.
+- `Table` and each `DataTable` page show at most 200 rows, followed by a `+N more` row; a `Table` total row is kept.
 - Charts are SVG images built from theme colors (`Theme.Resolve`) and redrawn on theme change;
   their backgrounds come from the theme's `chartBg`. Their labels and legends are native text.
 - Everything stays inline in the reply: no side panel, browser or viewer. `Link`, `Sources` and `open()`

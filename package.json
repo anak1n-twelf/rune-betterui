@@ -1,0 +1,43 @@
+{
+  "name": "rune-betterui",
+  "version": "0.9.3",
+  "description": "Generative UI for OpenCode Desktop replies: a BetterUI program in a hidden <!--betterui --> comment renders under the reply as a native interactive card, side by side with the built-in Rune UI (metrics, real charts, tables, timelines, choice cards, suggestion chips and forms) with local state, and answers that come back as the user's next message.",
+  "license": "MIT",
+  "author": "anak1n-twelf",
+  "homepage": "https://github.com/anak1n-twelf/rune-betterui#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/anak1n-twelf/rune-betterui.git"
+  },
+  "bugs": {
+    "url": "https://github.com/anak1n-twelf/rune-betterui/issues"
+  },
+  "keywords": [
+    "opencode",
+    "opencode-plugin",
+    "opencode-desktop",
+    "gui-plugin",
+    "generative-ui",
+    "cards",
+    "charts",
+    "forms"
+  ],
+  "exports": {
+    "./gui-experimental": "./betterui/plugin.toml"
+  },
+  "files": [
+    "betterui",
+    "!betterui/test",
+    "!betterui/**/test",
+    "!betterui/server",
+    "!betterui/server/**",
+    "!betterui/**/*.test.*"
+  ],
+  "scripts": {
+    "verify": "node dev/verify.mjs",
+    "test": "sh dev/check.sh"
+  },
+  "engines": {
+    "node": ">=22.18"
+  }
+}
