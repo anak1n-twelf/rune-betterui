@@ -90,13 +90,11 @@ opencode plugin add github:anak1n-twelf/rune-betterui#main
 ```
 
 Requires OpenCode Rune with plugin contract **1.22**. With `#main`, OpenCode Desktop checks for updates at startup and
-every 24 hours, installs them and reloads the plugin. On first start, confirm BetterUI when OpenCode Desktop asks for
-its capabilities. The package installs the GUI plugin and the server half (exact odds for reactions, and plain
-Markdown on the phone).
-
-The package does **not** install the model skills. Copy the folders `betterui/skill/betterui/` and
-`betterui/skill/betterui-board/` from the repository or the release zip into `%USERPROFILE%\.config\opencode\skills\`
-(`~/.config/opencode/skills/` on macOS and Linux). Without them the model does not know the comments exist.
+every 24 hours, installs them and reloads the plugin. The package installs the GUI plugin and the server half (exact
+odds for reactions, and plain Markdown on the phone), and registers the two model skills (`betterui` and
+`betterui-board`) from their packaged `SKILL.md` files. On first start, confirm BetterUI when OpenCode Desktop asks
+for its capabilities, then restart OpenCode Desktop. If you already have a skill with the same id in
+`%USERPROFILE%\.config\opencode\skills\` (`~/.config/opencode/skills/` on macOS and Linux), your copy is kept.
 
 **Coming from a zip, or from the manual server half?** Remove those copies before installing the package:
 `%APPDATA%\rune-opencode\plugins\betterui` and `%USERPROFILE%\.config\opencode\plugins\betterui-reactions`.
@@ -111,11 +109,11 @@ Ask for something visual: *"compare these three plans in a table"*, *"show last 
 1. Download `betterui-*.zip` from the [latest release](https://github.com/anak1n-twelf/rune-betterui/releases/latest)
    and extract it into `%APPDATA%\rune-opencode\plugins` (or any folder you pass to `--plugin-dir`). The zip already
    contains the `betterui` folder, so you end up with `%APPDATA%\rune-opencode\plugins\betterui\plugin.toml`.
-2. Restart Rune and enable the plugin when it asks.
+2. Restart Rune, enable the plugin when it asks, and restart OpenCode Desktop.
 3. Teach the model: copy the folders `betterui/skill/betterui/` and `betterui/skill/betterui-board/` into
    `%USERPROFILE%\.config\opencode\skills\`.
 4. For the server half, copy `betterui/server/` to `%USERPROFILE%\.config\opencode\plugins\betterui-reactions` and
-   restart the OpenCode server.
+   restart the OpenCode server. A server-only copy registers no skills.
 
 Do not copy the plugin into the application directory, and do not enable it both from the profile and from
 `--plugin-dir`.
@@ -128,7 +126,6 @@ Copy this prompt into OpenCode (or any agent with shell access) on the Windows m
 Install the BetterUI plugin for OpenCode Rune on this Windows machine.
 
 Source: https://github.com/anak1n-twelf/rune-betterui (branch main)
-Skills targets: %USERPROFILE%\.config\opencode\skills\betterui and %USERPROFILE%\.config\opencode\skills\betterui-board
 
 1. Check for old manual copies: %APPDATA%\rune-opencode\plugins\betterui and
    %USERPROFILE%\.config\opencode\plugins\betterui-reactions. If either is a junction or reparse point, stop and tell me:
@@ -136,12 +133,9 @@ Skills targets: %USERPROFILE%\.config\opencode\skills\betterui and %USERPROFILE%
    with a duplicate plugin ID while they exist.
 2. Run: opencode plugin add github:anak1n-twelf/rune-betterui#main
    If opencode is not on PATH, use the opencode CLI shipped with OpenCode Rune.
-3. Download the repository (or latest release zip) and copy betterui/skill/betterui/ and betterui/skill/betterui-board/
-   into the two skill targets, replacing existing folders. If a skill target is a junction or reparse point, leave it
-   alone and tell me.
-4. Do not edit other plugins or other entries in opencode.json. Do not start, restart or reconfigure Rune. Report the
-   installed version and tell me to confirm BetterUI when OpenCode Desktop asks for its capabilities, and to reload it
-   in Settings > Extensions > Plugins if needed.
+3. Do not edit other plugins or other entries in opencode.json, and do not touch skills already in
+   %USERPROFILE%\.config\opencode\skills. Do not start, restart or reconfigure Rune. Report the installed version and
+   tell me to confirm BetterUI when OpenCode Desktop asks for its capabilities, then restart OpenCode Desktop.
 
 If anything fails, stop and show me the error.
 ```
@@ -150,9 +144,9 @@ If anything fails, stop and show me the error.
 
 With `#main`, OpenCode checks for updates at startup and every 24 hours, installs a newer commit and reloads the
 plugin; if the new version fails to load, the previous one keeps running and stays installed. Without `#main`, run
-`opencode plugin update`. The skills under `~/.config/opencode` are copied by hand, so copy them again if they changed.
-Pinned cards, saved drawings and chosen styles live in Rune's plugin stores, outside the package folder, so updates
-keep them. See the [changelog](betterui/CHANGELOG.md) for what changed.
+`opencode plugin update`. Package-installed skills update with the package; if you copied the skills by hand for a zip
+install, copy them again if they changed. Pinned cards, saved drawings and chosen styles live in Rune's plugin stores,
+outside the package folder, so updates keep them. See the [changelog](betterui/CHANGELOG.md) for what changed.
 
 ## Repository layout
 
@@ -164,7 +158,7 @@ keep them. See the [changelog](betterui/CHANGELOG.md) for what changed.
 | `betterui/lang.js` · `betterui/charts.js` · `betterui/palette.js` | Program parser and evaluator, SVG charts, the 17 styles |
 | `betterui/board/` · `betterui/reactions.js` · `betterui/memes.js` · `betterui/emoji/` | The chalk board, the reactions, the memes and the bundled animations |
 | `betterui/server/` | Server half: in the package; copied by hand for zip installs |
-| `betterui/skill/` | The two skills that teach the model the syntax: cards and board |
+| `betterui/skill/` | The two skills that teach the model the syntax: cards and board. Registered by the server half from the package; copied by hand for zip installs |
 | `betterui/test/` | Offline test suites and sample programs |
 | `dev/check.sh` · `dev/check.ps1` | Offline checks · load the plugin in an isolated Rune instance |
 | `plugin.schema.json` | Schema for `plugin.toml` (editor hint) |

@@ -1,4 +1,44 @@
 import { Plugin } from "@opencode/plugin"
+import { existsSync, readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
+
+const SKILL_DIRS = ["betterui", "betterui-board"]
+
+/** The name and description in a SKILL.md front matter. */
+function frontMatter(text: string): { name?: string; description?: string } {
+  const m = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(text.replace(/^\uFEFF/, ""))
+  if (!m) return {}
+  const fields: Record<string, string> = {}
+  for (const line of m[1].split(/\r?\n/)) {
+    const at = /^([A-Za-z0-9_-]+):\s*(.*)$/.exec(line)
+    if (!at) continue
+    let value = at[2].trim()
+    if (value.startsWith('"')) { try { value = JSON.parse(value) } catch { value = value.slice(1, -1) } }
+    else if (value.startsWith("'") && value.endsWith("'")) value = value.slice(1, -1).replace(/''/g, "'")
+    fields[at[1]] = value
+  }
+  return { name: fields.name, description: fields.description }
+}
+
+/** Skills shipped in ../skill/; none when only server/ was copied (zip install). */
+export function packagedSkills(moduleUrl: string | URL = import.meta.url) {
+  const base = new URL("../skill/", moduleUrl)
+  const out: { id: string; name: string; description: string; path: string; content: string }[] = []
+  for (const dir of SKILL_DIRS) {
+    const file = fileURLToPath(new URL(dir + "/SKILL.md", base))
+    if (!existsSync(file)) continue
+    const content = readFileSync(file, "utf8")
+    const meta = frontMatter(content)
+    if (!meta.name || !meta.description) continue
+    out.push({ id: meta.name, name: meta.name, description: meta.description, path: file, content })
+  }
+  return out
+}
+
+/** Adds only skills the user does not already have with the same id. */
+export function registerSkills(editor: any, moduleUrl: string | URL = import.meta.url) {
+  for (const skill of packagedSkills(moduleUrl)) if (!editor.get(skill.id)) editor.add(skill)
+}
 
 // BetterUI's server half. Two things, both written beside the messages of one request and never stored in the chat:
 //  - reactions: the window half keeps the rules and the user's percentages in the chat's instructions; this half throws
@@ -107,6 +147,7 @@ function messageKey(message: any, index: number): string {
 export default Plugin.define({
   id: KEY,
   async setup(ctx) {
+    await ctx.skill.transform((editor) => registerSkills(editor))
     const api = ctx.session as any
     // Where the chat's latest message came from. A subagent answers whoever asked its parent.
     const originBySession = new Map<string, Map<string, boolean>>()

@@ -13,7 +13,7 @@ The overview, install steps, an install-with-an-agent prompt and the catalog are
 | [`skill/betterui/SKILL.md`](skill/betterui/SKILL.md) | The skill that teaches the model the syntax |
 | [`skill/betterui-board/SKILL.md`](skill/betterui-board/SKILL.md) | The full guide for drawing on the board |
 | [`skill/betterui/CATALOG.md`](skill/betterui/CATALOG.md) | The less common components, read by the model only when needed |
-| [`server/`](server) | Server half: exact odds for reactions, and plain Markdown on the phone. Included in the package install |
+| [`server/`](server) | Server half: exact odds for reactions, plain Markdown on the phone, and registers the packaged skills. Included in the package install |
 | [`board/`](board) | The board: drawings in chalk over the composer (off by default). Third-party credits in [`board/NOTICE`](board/NOTICE) |
 | [`PRIVACY.md`](PRIVACY.md) | What is stored and what reaches the model |
 | [`CHANGELOG.md`](CHANGELOG.md) | Release notes |
@@ -25,11 +25,12 @@ The overview, install steps, an install-with-an-agent prompt and the catalog are
 opencode plugin add github:anak1n-twelf/rune-betterui#main
 ```
 
-The package contains the GUI plugin and the server half. It does not install the two skills in `skill/`: copy
-`skill/betterui/` and `skill/betterui-board/` into `%USERPROFILE%\.config\opencode\skills\`
-(`~/.config/opencode/skills/` on macOS and Linux). With `#main`, OpenCode checks for updates at startup and every
-24 hours. Without `#main`, run `opencode plugin update`; remove the package with
-`opencode plugin remove github:anak1n-twelf/rune-betterui#main`.
+The package contains the GUI plugin and the server half, and the server half registers the two model skills
+(`betterui` and `betterui-board`) from their `SKILL.md` files. A skill you already have with the same id wins; your
+copy is kept. With `#main`, OpenCode checks for updates at startup and every 24 hours. Without `#main`, run
+`opencode plugin update`; remove the package with
+`opencode plugin remove github:anak1n-twelf/rune-betterui#main`. On first start, confirm BetterUI when OpenCode
+Desktop asks for its capabilities, then restart OpenCode Desktop.
 
 Before installing the package, remove the manual copies: the extracted zip `betterui` folder under
 `%APPDATA%\rune-opencode\plugins` and the manual server half
@@ -37,8 +38,10 @@ Before installing the package, remove the manual copies: the extracted zip `bett
 and the package fails to load. Updates keep your skills under `~/.config/opencode` and Rune's plugin stores.
 
 The zip from the latest release is the manual alternative: extract it into `%APPDATA%\rune-opencode\plugins`,
-enable BetterUI, copy `server/` to `%USERPROFILE%\.config\opencode\plugins\betterui-reactions` for the server
-half, and copy the two skills.
+enable BetterUI and restart OpenCode Desktop, copy `server/` to
+`%USERPROFILE%\.config\opencode\plugins\betterui-reactions` for the server half, and copy
+`skill/betterui/` and `skill/betterui-board/` into `%USERPROFILE%\.config\opencode\skills\`
+(`~/.config/opencode/skills/` on macOS and Linux). A server-only copy registers no skills.
 
 Requires OpenCode Rune with plugin contract 1.22.
 
@@ -49,7 +52,8 @@ All off by default, in Settings › BetterUI.
 - **Reactions:** when there is nothing left to say, the agent may answer with one animated emoji. You set how often. The twelve
   animations come with the plugin (Noto Animated Emoji by Google, CC BY 4.0, [`emoji/NOTICE`](emoji/NOTICE)): nothing is downloaded.
 - **Memes:** with your own free GIPHY key, some reactions are a GIF. Ask for one ("show me a meme") and it always comes.
-- **Server half:** included when installed with `opencode plugin add`. For the zip, copy `server/` to
+- **Server half:** included when installed with `opencode plugin add`; it registers the packaged skills when `../skill`
+  is beside it (not in a server-only copy). For the zip, copy `server/` to
   `%USERPROFILE%\.config\opencode\plugins\betterui-reactions` and restart the OpenCode server. It throws the dice for
   reactions outside the model, and tells the model when a message comes from the phone app, which draws no cards. Without
   it reactions still work, with odds the model estimates. If you switch from the zip to the package, remove that folder first.

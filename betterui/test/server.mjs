@@ -1,5 +1,8 @@
 // The server's half: who gets a mark, exact odds, one outcome per message, and the phone's rule. Run: node test/server.mjs
 import { registerHooks } from "node:module"
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs"
+import { dirname, join } from "node:path"
+import { fileURLToPath, pathToFileURL } from "node:url"
 registerHooks({ resolve: (s, c, next) => s === "@opencode/plugin" ? { url: "data:text/javascript,export const Plugin={define:x=>x}", shortCircuit: true } : next(s, c) })
 const m = await import(new URL("../server/index.ts", import.meta.url).href), { dice, closing, line, settings } = m
 let n = 0, bad = 0; const ok = (c, ...w) => { n++; if (!c) { bad++; console.log("FAIL", ...w) } }
@@ -11,7 +14,49 @@ for (const p of [0, 10, 40, 100]) { let hit = 0; for (let i = 0; i < 20000; i++)
 let both = 0; for (let i = 0; i < 20000; i++) if (dice(i + "|emoji") < 40 && dice(i + "|animation") < 40) both++; ok(Math.abs(both / 200 - 16) < 1.5, "two independent dice", both / 200)
 class Msg { constructor(o) { Object.assign(this, o) } }
 let hook, entries = [{ key: "betterui-reactions", value: "BetterUI reactions are on: emoji 0%, animation 100%. x" }], broken = false
-const api = { hook: async (k, f) => { hook = f }, instructions: { entry: { list: async () => { if (broken) throw new Error("x"); return entries } } } }; await m.default.setup({ session: api })
+const api = { hook: async (k, f) => { hook = f }, instructions: { entry: { list: async () => { if (broken) throw new Error("x"); return entries } } } }
+let skillTransform
+await m.default.setup({ session: api, skill: { transform: async (f) => { skillTransform = f; return { dispose() {} } } } })
+// skills: both packaged SKILL.md files are registered from their front matter; existing user skills win
+const skillRoot = join(dirname(fileURLToPath(import.meta.url)), "..", "skill")
+const front = (file) => {
+  const block = /^---\r?\n([\s\S]*?)\r?\n---/.exec(readFileSync(file, "utf8"))[1]
+  const val = (k) => { const raw = new RegExp("^" + k + ":\\s*(.+)$", "m").exec(block)[1].trim(); return raw.startsWith('"') ? JSON.parse(raw) : raw }
+  return { name: val("name"), description: val("description") }
+}
+{
+  const added = [], editor = { list: () => [], get: () => undefined, add: (s) => added.push(s) }
+  skillTransform(editor)
+  ok(added.length === 2, "registers both packaged skills", added.map((s) => s.id))
+  for (const id of ["betterui", "betterui-board"]) {
+    const file = join(skillRoot, id, "SKILL.md"), meta = front(file), got = added.find((s) => s.id === id)
+    ok(!!got && got.name === meta.name && got.description === meta.description, "skill front matter is used", id)
+    ok(!!got && realpathSync(got.path) === realpathSync(file) && got.content === readFileSync(file, "utf8"), "skill path and content point at the packaged file", id)
+    if (got && id === "betterui") ok(existsSync(join(dirname(got.path), "CATALOG.md")), "CATALOG.md is beside the registered skill")
+  }
+  const mine = { id: "betterui", name: "betterui", description: "my copy", path: "/user/skills/betterui/SKILL.md", content: "mine" }
+  const kept = [], editor2 = { list: () => [mine], get: (id) => id === "betterui" ? mine : undefined, add: (s) => kept.push(s) }
+  skillTransform(editor2)
+  ok(kept.length === 1 && kept[0].id === "betterui-board", "an existing user skill with the same id is kept", kept.map((s) => s.id))
+  ok(m.packagedSkills(new URL("file:///C:/__betterui_no_skill__/betterui-reactions/index.ts")).length === 0, "no ../skill registers nothing")
+  const empty = []
+  m.registerSkills({ get: () => undefined, add: (s) => empty.push(s) }, new URL("file:///C:/__betterui_no_skill__/betterui-reactions/index.ts"))
+  ok(empty.length === 0, "zip layout adds no skill and does not throw")
+}
+{
+  const tmp = mkdtempSync(join(dirname(fileURLToPath(import.meta.url)), ".zip-server-"))
+  try {
+    const src = join(dirname(fileURLToPath(import.meta.url)), "..", "server")
+    mkdirSync(join(tmp, "server"))
+    copyFileSync(join(src, "index.ts"), join(tmp, "server", "index.ts"))
+    copyFileSync(join(src, "package.json"), join(tmp, "server", "package.json"))
+    const zip = await import(pathToFileURL(join(tmp, "server", "index.ts")).href + "?zip=" + Date.now())
+    const zadded = []; let zt
+    await zip.default.setup({ session: { hook: async () => ({}) }, skill: { transform: async (f) => { zt = f; return { dispose() {} } } } })
+    zt({ get: () => undefined, add: (s) => zadded.push(s) })
+    ok(zadded.length === 0, "a server-only copy loads and registers nothing", zadded.map((s) => s.id))
+  } finally { rmSync(tmp, { recursive: true, force: true }) }
+}
 const U = (t, o) => new Msg({ role: "user", content: T(t), ...o }), run = async (ms) => { const e = { sessionID: "s", messages: [new Msg({ role: "assistant", content: T("hi") }), ...ms] }; await hook(e); return e.messages.slice(1) }
 const tail = (x) => x.content.length > 1 ? x.content.at(-1).text : ""
 let r = await run([U("como funciona el DNS?"), new Msg({ role: "assistant", content: T("asi") }), U("jaja"), new Msg({ role: "assistant", content: T("x") }), U("jaja")])

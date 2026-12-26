@@ -24,6 +24,7 @@
     "betterui/emoji/NOTICE",
     "betterui/server/index.ts",
     "betterui/server/package.json",
+    "betterui/skill",
     "betterui/LICENSE",
     "betterui/PRIVACY.md"
   ],
