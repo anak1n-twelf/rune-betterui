@@ -124,5 +124,10 @@
   "savedFull": "{{n}} cards are saved, the most there can be. Delete one to save another.",
   "boardFailed": "The board could not open. Try again.",
   "chart": "Chart",
-  "trend": "Trend"
+  "trend": "Trend",
+  "play": "Play",
+  "pause": "Pause",
+  "mute": "Mute",
+  "unmute": "Sound on",
+  "seek": "Seek video"
 }

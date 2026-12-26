@@ -50,13 +50,13 @@ key The sentence they will repeat
 -->
 One thing a line, indented two spaces inside its holder. A line is: kind name icon tone: Title | detail. title goes first. Things: card, data, icon, ask (a question), stat, note, code, list. Holders: row, col, zone, steps, cycle, hub, versus, layers, timeline, tree, sequence, funnel, matrix, chart. Icons are Lucide names or brand:github. Tones: lime amber red blue violet teal orange pink grey. Exactly one thing is \`big\`. 5 to 12 things, titles of 1 to 3 words, in the user's language. Arrows \`a -> b: words\`, dashed \`~>\`; never write --> inside. You never give positions. For anything beyond this (charts, trees, sequences) load the betterui-board skill.`;
 
-// `deps`: t, warn, later, say, motion, isDark and the stores on, pace and tall.
+// `deps`: recent (a session's last messages, newest first, or null while unknown), t, warn, later, say, motion, isDark and the stores on, pace and tall.
 exports.mount = (ctx, deps) => {
   const svc = (n) => { try { return ctx.GetService(n); } catch (e) { return null; } };
   const Server = svc("Server"), Sessions = svc("Sessions"), Embeds = svc("Embeds"), Theme = svc("Theme"), Fs = svc("App");
   const { t, on, pace, tall } = deps, warn = (what, e) => deps.warn("board " + what, e);
-  const mode = () => (deps.isDark() ? "dark" : "light");
-  const BOARD = { dark: "#191a1c", light: "#f9f8f4" };
+  const mode = () => (!deps.isDark() ? "light" : deps.overPhoto && deps.overPhoto() ? "photo" : "dark");
+  const BOARD = { photo: "#201817", dark: "#191a1c", light: "#f9f8f4" };
   const changed = ctx.CreateSignal(), log = [];
   const note = (what) => { if (!deps.log) return; log.push(Date.now() % 1e6 + " " + what); task.spawn(async () => { try { await Fs.WriteDataFileAsync("log.txt", log.join("\n")); } catch (e) { } }); };
   const able = () => { try { return !!Embeds && Embeds.Available() !== false; } catch (e) { return !!Embeds; } };
@@ -77,10 +77,8 @@ exports.mount = (ctx, deps) => {
   const NOT_AGENT = /^(system|user|synthetic|shell|compaction|idle)$/;
   // The newest drawing among the last messages, or null. undefined: not known yet.
   function lastScript(sid) {
-    const s = Sessions && Sessions.Get(sid);
-    const res = Server && Server.Resource("/api/session/" + Server.EncodeUri(sid) + "/message?limit=12&order=desc", s ? s.messagesVersion : 0, true);
-    if (!res || res.status !== "ready") return undefined;
-    const rows = res.items || Object.values((res.json && res.json.data) || res.json || {});
+    const rows = deps.recent(sid);
+    if (!rows) return undefined;
     for (const row of rows) {
       const raw = typeof row.text === "string" && row.kind ? row.text : JSON.stringify(row);
       if (raw.indexOf(MARK) < 0) continue;

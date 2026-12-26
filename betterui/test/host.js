@@ -79,7 +79,7 @@ function loadPlugin(opts) {
   const events = [];
   const host = { locale: "en", images: {}, videoFailed: {}, routed: null, session: { messagesVersion: 1, busy: false } };
   const services = {
-    Server: { EncodeUri: encodeURIComponent, RequestAsync: async (method, url, body) => { if (/\/prompt$/.test(url)) prompts.push(body && body.text); return {}; }, Resource: opts.resource || (() => ({ Value: () => null, Loading: () => false })), Connected: connected, OnEvent: (prefix) => { const s = signal(); events.push({ prefix, fire: s.Fire }); return s; } },
+    Server: { EncodeUri: encodeURIComponent, RequestAsync: async (method, url, body) => { if (/\/prompt$/.test(url)) prompts.push(body && body.text); return {}; }, Resource: opts.resource || (() => ({ Value: () => null, Loading: () => false })), Invalidate: opts.invalidate, Connected: connected, OnEvent: (prefix) => { const s = signal(); events.push({ prefix, fire: s.Fire }); return s; } },
     Sessions: opts.noRouted ? { Get: () => host.session } : { Get: () => host.session, Routed: () => host.routed ? { id: host.routed } : null, RoutedChanged: routedChanged },
     Store: {
       SessionValue: (name, def) => {
@@ -95,6 +95,7 @@ function loadPlugin(opts) {
     },
     Theme: { IsDark: () => darkNow, Current: () => ({ id: photoNow ? "minimal-pond:minimal" : "opencode" }), Resolve: (t) => "#888888", Changed: themeChanged },
     Images: { FromSvg: () => "img" + ++calls.svgs, Create: () => "img", Load: (src) => src, Release: (id) => { calls.released.push(id); }, State: (id) => ({ status: host.images[id] || "ready" }), VideoFailed: (src) => !!host.videoFailed[src] },
+    Video: opts.video || null,
     System: opts.noSystemCopy ? {} : { CopyText: (s) => { copies.push(String(s)); } },
     Clipboard: opts.clipboard ? { CopyText: (s) => { clipboardCopies.push(String(s)); }, SetText: (s) => { clipboardCopies.push(String(s)); } } : null,
     Toast: { Success: (...a) => { toasts.push({ ok: true, args: a }); }, Error: (...a) => { toasts.push({ ok: false, args: a }); } },

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.10.0 - 2026-12-25
+
+- **Cards show again in chats full of screenshots.** Looking for the cards of a chat brought its last messages with every
+  picture in them, and past 64 MB Rune stopped the plugin. Messages are now read a few at a time and only their words kept.
+- **A new video player.** The picture fills the card, with the controls over it, and Minimal Pond no longer shows through.
+  The bar moves during playback; before, redrawing it could freeze the video.
+- **The board is solid again over Minimal Pond.** Its grey was so close to the app's own that Pond showed the wallpaper
+  through it, in patches and stripes. With Pond's theme on, the slate now has a slightly warm tone Pond leaves alone.
+
 ## 0.9.3 - 2026-12-25
 
 - **The board no longer waits forever for its first chalk.** Folded away, the page could be left without frames, and it

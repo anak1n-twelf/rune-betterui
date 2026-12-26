@@ -168,6 +168,14 @@ function create(h) {
     if (props.src && h.sawImage) h.sawImage(props.src);
     return fallback === undefined ? ui.image(props) : ui.image(props, fallback);
   }
+  // Over Minimal Pond's photo wallpaper every picture sits in a narrow opaque matte of the exact
+  // colour below (MEDIA_MATTE, shared with the video player): the window shader leaves the matte
+  // untouched and reads it as the frame of content that must stay opaque (minimal-pond/shader.js
+  // mp_matte). Without the photo theme the picture keeps its usual bare frame.
+  function mediaMatte(key, node, radius) {
+    if (!P.photo) return node;
+    return ui.frame({ key: key + ".matte", direction: "col", w: "full", px: 6, py: 6, radius: radius + 6, fill: MEDIA_MATTE }, [node]);
+  }
   function fade(extra) { return Object.assign({ enter: "fade", exit: "fade" }, extra || {}); }
 
   // Discreet copy actions (Code / DiffCard / DataTable CSV): same ghost-muted small iconButton
@@ -952,10 +960,10 @@ function create(h) {
     if (!/^(https?:|data:image\/)/i.test(src)) return null;
     const cap = unbind(a[1]);
     return col(path, 6, [
-      ui.box({ key: path + ".b", w: "full", radius: 14, clip: 14, layout: true, focusable: true, role: "button", onPress: () => h.setLocal(path, "big", !h.local(path, "big")) }, [
+      mediaMatte(path, ui.box({ key: path + ".b", w: "full", radius: 14, clip: 14, layout: true, focusable: true, role: "button", onPress: () => h.setLocal(path, "big", !h.local(path, "big")) }, [
         image({ key: path + ".img", src, w: "full", maxH: h.local(path, "big") ? 900 : 320, radius: 14, fit: h.local(path, "big") ? "contain" : "cover", placeholder: P.tile, label: cap ? str(cap) : "image" },
           ui.box({ w: "full", h: 160, radius: 14, fill: P.tile, center: true }, [ui.icon("photo", { size: 20, color: "icon-weaker" })])),
-      ]),
+      ]), 14),
       cap ? text(cap, S.muted, { key: path + ".c" }) : null,
     ].filter(Boolean));
   };
@@ -963,12 +971,12 @@ function create(h) {
     const srcs = listOf(unbind(a[0])).map((x) => (Array.isArray(x) ? x : [x])).filter((x) => /^(https?:|data:image\/)/i.test(str(x[0])));
     const cols = Math.max(2, Math.min(4, num(unbind(a[1])) || (srcs.length >= 6 ? 3 : 2)));
     const open = h.local(path, "open");
-    const tiles = srcs.map((s, i) => ui.box({ key: path + "." + i, w: "full", aspect: 1, radius: 12, clip: 12, focusable: true, role: "button",
+    const tiles = srcs.map((s, i) => mediaMatte(path + ".m" + i, ui.box({ key: path + "." + i, w: "full", aspect: 1, radius: 12, clip: 12, focusable: true, role: "button",
       outline: open === i ? P.primary : undefined, outlineWidth: open === i ? 2 : undefined, onPress: () => h.setLocal(path, "open", open === i ? null : i) },
-      [image({ key: path + ".i" + i, src: str(s[0]), w: "full", h: "full", radius: 12, fit: "cover", placeholder: P.tile, label: str(s[1] || "image") })]));
-    const big = typeof open === "number" && srcs[open] ? ui.box({ key: path + ".big" + open, w: "full", radius: 14, clip: 14, enter: h.motion ? "fade scale" : "none" }, [
+      [image({ key: path + ".i" + i, src: str(s[0]), w: "full", h: "full", radius: 12, fit: "cover", placeholder: P.tile, label: str(s[1] || "image") })]), 12));
+    const big = typeof open === "number" && srcs[open] ? mediaMatte(path + ".mb" + open, ui.box({ key: path + ".big" + open, w: "full", radius: 14, clip: 14, enter: h.motion ? "fade scale" : "none" }, [
       image({ key: path + ".bi", src: str(srcs[open][0]), w: "full", maxH: 640, fit: "contain", placeholder: P.tile, label: str(srcs[open][1] || "image") }),
-    ]) : null;
+    ]), 14) : null;
     return col(path + ".g", 10, [big, C.Grid([tiles, cols], path)].filter(Boolean));
   };
   // Inline only: a link never opens a browser or a panel. It shows its host and copies the URL.
@@ -2369,7 +2377,27 @@ function create(h) {
     return col(path, 10, kids);
   };
 
+  function w5Clock(sec) {
+    const n = Math.max(0, Math.floor(Number(sec) || 0));
+    const hh = Math.floor(n / 3600), mm = Math.floor((n % 3600) / 60), ss = n % 60;
+    const two = (x) => (x < 10 ? "0" : "") + x;
+    return hh > 0 ? hh + ":" + two(mm) + ":" + two(ss) : mm + ":" + two(ss);
+  }
+
+  // Rune's own player icons (session-view video/transport.rs and plugin_host services/video.rs): its theme has none.
+  const movieIcon = (body) => '<svg xmlns="http://www.w3.org/2000/svg" width="96" height="96" viewBox="0 0 24 24" fill="#ffffff">' + body + "</svg>";
+  const MOVIE_ICONS = {
+    play: movieIcon('<path d="M6 4.7c0-.95 1.03-1.54 1.85-1.05l12.07 7.3a1.22 1.22 0 0 1 0 2.1l-12.07 7.3C7.03 20.84 6 20.25 6 19.3z"/>'),
+    pause: movieIcon('<rect x="5.4" y="3.7" width="4.7" height="16.6" rx="1.2"/><rect x="13.9" y="3.7" width="4.7" height="16.6" rx="1.2"/>'),
+    sound: movieIcon('<path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/>'),
+    muted: movieIcon('<path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/>'),
+  };
+  // Minimal Pond's shader looks for this exact colour (mp_matte in its shader.js): change both together.
+  const MEDIA_MATTE = "#13151b";
+
   // Video(src, "título?", {poster, muted, playing, loop, volume, fit}?) over ui.video.
+  // With the host Video controller the player gets a floating bar over the picture;
+  // without it (older host) the built-in controls stay.
   C.Video = (a, path) => {
     const src = w5MediaSrc(unbind(a[0]), false);
     if (!src) return null;
@@ -2378,15 +2406,86 @@ function create(h) {
     const kids = [];
     if (title) kids.push(text(title, S.heading, { key: path + ".t" }));
     if (typeof ui.video === "function") {
-      const vp = { key: path + ".v", src, w: "full", h: 260, radius: 12, fit: "contain", controls: true, label: title || "video" };
-      if (typeof opts.poster === "string") { const poster = w5MediaSrc(opts.poster, true); if (poster) vp.poster = poster; }
-      vp.muted = opts.muted !== undefined ? !!opts.muted : true;
-      if (opts.playing !== undefined) vp.playing = !!opts.playing;
-      if (opts.loop !== undefined) vp.loop = !!opts.loop;
-      if (opts.volume !== undefined) vp.volume = Math.max(0, Math.min(1, num(opts.volume)));
-      if (opts.fit === "cover" || opts.fit === "contain") vp.fit = opts.fit;
-      if (h.sawVideo) h.sawVideo(src);
-      kids.push(ui.video(vp));
+      const fit = opts.fit === "cover" ? "cover" : "contain";
+      const label = title || "video";
+      let poster = "";
+      if (typeof opts.poster === "string") poster = w5MediaSrc(opts.poster, true);
+      const init = {
+        playing: opts.playing !== undefined ? !!opts.playing : true,
+        muted: opts.muted !== undefined ? !!opts.muted : true,
+        loop: opts.loop !== undefined ? !!opts.loop : true,
+      };
+      if (opts.volume !== undefined) init.volume = Math.max(0, Math.min(1, num(opts.volume)));
+      let handle = null;
+      if (typeof h.videoOpen === "function") handle = h.videoOpen(src, init);
+      if (handle !== null && handle !== undefined) {
+        const st = h.videoState ? h.videoState(handle) : null;
+        if (h.sawVideo) h.sawVideo(src, handle);
+        const duration = st && Number(st.duration) > 0 ? Number(st.duration) : 0;
+        const rawTime = st && Number(st.time) > 0 ? Number(st.time) : 0;
+        const time = duration > 0 ? Math.min(rawTime, duration) : rawTime;
+        const ratio = st && st.width > 0 && st.height > 0 ? st.width / st.height : 16 / 9;
+        const aspect = Math.max(0.35, Math.min(4, ratio));
+        const playing = !!(st && st.playing);
+        const muted = st ? !!st.muted : init.muted;
+        const pct = duration > 0 ? Math.max(0, Math.min(100, (time / duration) * 100)) : 0;
+        // Drawn like OpenCode's own movie player: one picture, one floating bar over it. Playing, the
+        // bar shows under the pointer; paused, it stays with a large play button.
+        const control = (action, value) => { if (h.videoControl) h.videoControl(handle, action, value); };
+        const flip = () => control(playing ? "pause" : "play");
+        const glyph = (name, size, key) => {
+          const id = h.svg(MOVIE_ICONS[name]);
+          return id ? image({ key, image: id, w: size, h: size, fit: "contain" }) : null;
+        };
+        const tap = (key, name, label, onPress) => ui.box({
+          key: path + key, w: 32, h: 32, radius: 8, center: true, role: "button", focusable: true, label, help: label,
+          hover: "#ffffff29", press: "#ffffff3d", pressScale: 0.94, hoverTransition: "instant", onPress,
+        }, [glyph(name, 18, path + key + ".i")].filter(Boolean));
+        const digits = (value, key) => ui.text(w5Clock(value), { key: path + key, size: 11.5, color: "#ffffffe0", tabular: true, noWrap: true });
+        const seek = ui.box({
+          key: path + ".seek", h: 32, grow: 1, minW: 0, shrink: true, center: true, label: t("seek"), focusable: true,
+          onDrag: (e) => {
+            const fx = Number(e && e.fx);
+            if (duration > 0 && isFinite(fx)) control("seek", Math.max(0, Math.min(1, fx)) * duration);
+          },
+        }, [
+          ui.row({ key: path + ".bar", w: "full", h: 4, radius: 2, fill: "#ffffff47", clip: 2 }, [
+            pct > 0 ? ui.box({ key: path + ".bar.f", h: 4, radius: 2, fill: "#ffffff", grow: pct }) : null,
+            pct < 100 ? ui.box({ key: path + ".bar.r", h: 4, grow: 100 - pct }) : null,
+          ].filter(Boolean)),
+        ]);
+        const edges = { top: 0, right: 0, bottom: 0, left: 0 };
+        const vp = { key: path + ".v", video: handle, pin: edges, fit, controls: false, label };
+        if (poster) vp.poster = poster;
+        const screen = [
+          ui.video(vp),
+          ui.box({ key: path + ".tap", pin: edges, center: true, onPress: flip }, playing ? [] : [
+            ui.box({ key: path + ".big", w: 56, h: 56, radius: 28, center: true, fill: "#000000b8" }, [glyph("play", 26, path + ".big.i")].filter(Boolean)),
+          ]),
+          ui.row({ key: path + ".ctl", pin: { left: 8, right: 8, bottom: 8 }, h: 40, px: 4, gap: 8, align: "center", radius: 10, fill: "#000000c7", revealOnHover: playing }, [
+            tap(".play", playing ? "pause" : "play", t(playing ? "pause" : "play"), flip),
+            digits(time, ".time"), seek, digits(duration, ".total"),
+            tap(".mute", muted ? "muted" : "sound", t(muted ? "unmute" : "mute"), () => control("muted", !muted)),
+          ]),
+        ];
+        const stage = ui.box({ key: path + ".frame", w: "full", aspect, radius: 10, clip: 10, fill: "#000000", hoverGroup: true,
+          onHover: (e) => { if (h.videoHover) h.videoHover(handle, !!(e && e.entered)); } }, screen);
+        // Over Minimal Pond the matte tells its shader that everything between is a picture.
+        const matted = P.photo ? ui.box({ key: path + ".matte", w: "full", pad: 6, radius: 14, fill: MEDIA_MATTE }, [stage]) : stage;
+        // A portrait clip keeps its shape instead of filling the chat with its height.
+        kids.push(ui.row({ key: path + ".player", w: "full", justify: "center" }, [
+          ui.box({ key: path + ".size", grow: 1, shrink: true, minW: 0, maxW: Math.round(420 * aspect) }, [matted]),
+        ]));
+      } else {
+        const vp = { key: path + ".v", src, w: "full", h: 260, radius: 12, fit, controls: true, label };
+        if (poster) vp.poster = poster;
+        vp.muted = init.muted;
+        if (opts.playing !== undefined) vp.playing = init.playing;
+        if (opts.loop !== undefined) vp.loop = init.loop;
+        if (opts.volume !== undefined) vp.volume = init.volume;
+        if (h.sawVideo) h.sawVideo(src);
+        kids.push(ui.video(vp));
+      }
     } else {
       kids.push(C.Link([title || src, src], path + ".link"));
     }
@@ -2413,10 +2512,10 @@ function create(h) {
     const it = items[idx];
     const kids = [];
     if (title) kids.push(text(title, S.heading, { key: path + ".t" }));
-    kids.push(ui.box({ key: path + ".box", w: "full", radius: 14, clip: 14, layout: true },
+    kids.push(mediaMatte(path, ui.box({ key: path + ".box", w: "full", radius: 14, clip: 14, layout: true },
       [image({ key: path + ".img" + idx, src: it.src, w: "full", h: 320, radius: 14, fit: "cover", placeholder: P.tile, label: it.cap || title || "image" },
         ui.box({ w: "full", h: 160, radius: 14, fill: P.tile, center: true }, [ui.icon("photo", { size: 20, color: "icon-weaker" })]))]
-      ));
+      ), 14));
     if (it.cap) kids.push(text(it.cap, S.muted, { key: path + ".cap" }));
     if (items.length > 1) {
       const dots = items.map((_, i) => ui.box({
@@ -2470,9 +2569,9 @@ function create(h) {
         { variant: "primary", small: true, disabled: isLocked(), onPress: () => { if (!isLocked()) h.run(h.block, actRaw, name || str(actVal)); } });
     }
     const imageNode = /^(https?:|data:image\/)/i.test(src)
-      ? ui.box({ key: path + ".ib", w: "full", radius: 10, clip: 10 },
+      ? mediaMatte(path, ui.box({ key: path + ".ib", w: "full", radius: 10, clip: 10 },
         [image({ key: path + ".im", src, w: "full", h: 180, radius: 10, fit: "cover", placeholder: P.tile, label: name || "image" },
-          ui.box({ w: "full", h: 120, radius: 10, fill: P.tile, center: true }, [ui.icon("photo", { size: 24, color: "icon-weaker" })]))])
+          ui.box({ w: "full", h: 120, radius: 10, fill: P.tile, center: true }, [ui.icon("photo", { size: 24, color: "icon-weaker" })]))]), 10)
       : ui.box({ key: path + ".ib", w: "full", h: 120, radius: 10, fill: P.tile, center: true },
         [ui.icon("photo", { size: 24, color: "icon-weaker" })]);
     const bottomKids = [];

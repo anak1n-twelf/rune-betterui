@@ -124,5 +124,10 @@
   "savedFull": "Ya hay {{n}} guardadas, el máximo. Borra una para guardar otra.",
   "boardFailed": "No se pudo abrir la pizarra. Inténtalo de nuevo.",
   "chart": "Gráfico",
-  "trend": "Tendencia"
+  "trend": "Tendencia",
+  "play": "Reproducir",
+  "pause": "Pausar",
+  "mute": "Silenciar",
+  "unmute": "Activar sonido",
+  "seek": "Avanzar en el vídeo"
 }

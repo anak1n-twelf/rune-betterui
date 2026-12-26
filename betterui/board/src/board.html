@@ -9,8 +9,10 @@ html,body{margin:0;height:100%;overflow:hidden;background:#17181a}canvas{display
 const CHALKS={dark:{ink:"#f3efe4",lime:"#b6ea84",amber:"#ffd86b",red:"#ff8d82",blue:"#8fcaff",violet:"#cbb0ff",grey:"#c3cbc5",teal:"#7fe2cd",pink:"#ffa9cf",orange:"#ffb475",pen:"#ffe27a",paper:"#f3efe4",mute:"#cdd3cb"},
   // charcoal and pastels, on paper
   light:{ink:"#26241f",lime:"#3f8a1c",amber:"#b87400",red:"#c92f24",blue:"#1f66c4",violet:"#6d3fc4",grey:"#6b6e6c",teal:"#0b8573",pink:"#c42d76",orange:"#c9560c",pen:"#a86400",paper:"#26241f",mute:"#4d4b45"}};
-const BOARDS={dark:{a:["#1f2022","#191a1c","#131415"],smear:"232,234,238",tooth:.13,back:.12},light:{a:["#fdfcf9","#f9f8f4","#f3f1ec"],smear:"70,66,58",tooth:.035,back:.09}};
-let mode="dark",CHALK=CHALKS.dark;
+// photo: over Minimal Pond, whose window shader puts the wallpaper wherever it sees the app's own cool dark greys. This slate
+// is as dark but leans warm, which no surface of the app does, so the board stays a solid thing.
+const BOARDS={photo:{a:["#261d1c","#201817","#191211"],smear:"238,232,230",tooth:.13,back:.12},dark:{a:["#1f2022","#191a1c","#131415"],smear:"232,234,238",tooth:.13,back:.12},light:{a:["#fdfcf9","#f9f8f4","#f3f1ec"],smear:"70,66,58",tooth:.035,back:.09}};
+CHALKS.photo=CHALKS.dark;let mode="dark",CHALK=CHALKS.dark;
 const view=document.getElementById("c"),vx=view.getContext("2d");
 let seed=5;const rnd=()=>((seed=(seed*16807)%2147483647)-1)/2147483646;
 const mk=(w,h)=>{const c=document.createElement("canvas");c.width=Math.max(1,w|0);c.height=Math.max(1,h|0);return c};

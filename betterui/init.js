@@ -20,6 +20,7 @@ const L = require("./lang");
 const Components = require("./components");
 const Palette = require("./palette");
 const Board = require("./board");
+const Messages = require("./messages");
 const Reactions = require("./reactions");
 const Memes = require("./memes");
 const { toMarkdown } = require("./markdown");
@@ -37,6 +38,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Theme = svc("Theme");
   const App = svc("App");
   const Images = svc("Images");
+  const Video = svc("Video");
   const System = svc("System");
   const I18n = svc("I18n");
   const Toast = svc("Toast");
@@ -47,7 +49,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Sessions = svc("Sessions");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.9.3", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.10.0", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   const blocks = new Map();
@@ -270,6 +272,29 @@ module.exports = plugin.defineWindow((ctx) => {
   // Asks for a redraw. Every surface runs again, but a card is built again only when its version
   // (cardVersion) moves: `touch` says one card's own state changed.
   function bump() { try { changed.Fire(); } catch (e) { } }
+  // Rune draws the picture itself; only the bar needs our redraws, and it shows while the pointer is
+  // on a playing video. Redrawing all the time is not harmless: it repaints every card in the chat,
+  // and Rune puts a muted video back on the same frame when a paint takes over 250 ms.
+  const watched = new Set();
+  let videoTicker = false;
+  function watchVideo(id, on) {
+    if (!on) { watched.delete(id); return; }
+    watched.add(id);
+    bump();
+    ensureVideoTicker();
+  }
+  function watchedPlays() {
+    for (const id of watched) { try { const st = Video.State(id); if (st && st.playing) return true; } catch (e) { } }
+    return false;
+  }
+  function ensureVideoTicker() {
+    if (videoTicker || !watchedPlays() || typeof task === "undefined" || !task.spawn) return;
+    videoTicker = true;
+    task.spawn(async () => {
+      try { while (watchedPlays()) { await task.wait(0.1); bump(); } } catch (e) { warn("video bar", e); }
+      videoTicker = false;
+    });
+  }
   function touch(block) { block.rev++; bump(); }
   function t(key, vars) {
     try { if (I18n) { const s = I18n.T(key, vars || {}); if (s && s !== key) return s; } } catch (e) { }
@@ -296,7 +321,7 @@ module.exports = plugin.defineWindow((ctx) => {
   // The board is off until the user turns it on.
   const plain = (v) => ({ Get: () => v, Set: (n) => { v = n; } });
   const say = (ok, text) => { try { if (Toast) (ok ? Toast.Success : Toast.Error).call(Toast, text); } catch (e) { } };
-  const board = Board.mount(ctx, { t, warn, later, say, isDark, motion: () => motion, on: storeValue("board", false) || plain(false), pace: storeValue("boardPace", 1) || plain(1), tall: storeValue("boardTall", false) || plain(false), told: storeValue("boardTold", []) || plain([]), save: (sid, code) => toggleBoardPin(sid, code), saved: (sid, code) => savedShelf().keys.has(boardSnapKey(sid, code)) });
+  const board = Board.mount(ctx, { recent: (sid) => recentRows(sid), t, warn, later, say, isDark, overPhoto, motion: () => motion, on: storeValue("board", false) || plain(false), pace: storeValue("boardPace", 1) || plain(1), tall: storeValue("boardTall", false) || plain(false), told: storeValue("boardTold", []) || plain([]), save: (sid, code) => toggleBoardPin(sid, code), saved: (sid, code) => savedShelf().keys.has(boardSnapKey(sid, code)) });
   // Off until the user turns them on too.
   const memes = Memes.mount(ctx, { t, warn, later, say, on: storeValue("memes", false) || plain(false), off: storeValue("memesOff", []) || plain([]), chance: storeValue("memesChance", 50) || plain(50), seen: storeValue("memesSeen", []) || plain([]) });
   const reactions = Reactions.mount(ctx, { t, warn, later, motion: () => motion, on: storeValue("reactions", false) || plain(false), emoji: storeValue("reactEmoji", 10) || plain(10), gif: storeValue("reactGif", 40) || plain(40), told: storeValue("reactTold", []) || plain([]), memes });
@@ -331,6 +356,7 @@ module.exports = plugin.defineWindow((ctx) => {
   let themeVersion = 0;
   const colorCache = new Map();
   try { if (Theme && Theme.Changed) Theme.Changed.Connect(() => { colorCache.clear(); themeVersion++; bump(); }); } catch (e) { }
+  try { if (Video && Video.Changed && typeof Video.Changed.Connect === "function") Video.Changed.Connect(() => bump()); } catch (e) { }
   function color(token) {
     if (typeof token === "string" && token[0] === "#") return token.length === 7 ? token + "ff" : token;
     if (colorCache.has(token)) return colorCache.get(token);
@@ -657,16 +683,22 @@ module.exports = plugin.defineWindow((ctx) => {
   // It also keeps what its last build drew that changes by itself (`live`), for cardVersion.
   const renderers = new Map();
   // Saved/preview blocks are bounded by their own caches: their renderers go with the block.
+  function releaseRenderer(r) {
+    const hs = r && r.videoHandles;
+    if (!hs) return;
+    for (const id of hs.values()) { watched.delete(id); try { if (Video && typeof Video.Release === "function") Video.Release(id); } catch (e) { } }
+    hs.clear();
+  }
   function dropRenderers(block) {
     if (!block) return;
-    for (const [k, r] of Array.from(renderers.entries())) if (r.h && r.h.block === block) renderers.delete(k);
+    for (const [k, r] of Array.from(renderers.entries())) if (r.h && r.h.block === block) { renderers.delete(k); releaseRenderer(r); }
   }
   function rendererFor(block, prog, flat) {
     const key = block.uid + "|" + (block.streaming ? "live" : prog.hash) + (flat ? "|flat" : "");
     let r = renderers.get(key);
     if (r) renderers.delete(key);
     else {
-      r = { uid: ++uids, prog, gone: 0, liveNow: null, liveRev: 0, live: { editors: [], images: [], videos: [] } };
+      r = { uid: ++uids, prog, gone: 0, liveNow: null, liveRev: 0, videoHandles: new Map(), live: { editors: [], images: [], videos: [] } };
       const own = r;
       const bh = Object.create(h);
       bh.block = block;
@@ -690,7 +722,29 @@ module.exports = plugin.defineWindow((ctx) => {
       bh.svg = (svg) => { const id = svgImage(svg, own); if (id) own.live.images.push(id); return id; };
       bh.sawEditor = (ed) => { own.live.editors.push(ed); };
       bh.sawImage = (src) => { try { if (Images) own.live.images.push(Images.Load(src)); } catch (e) { } };
-      bh.sawVideo = (src) => { own.live.videos.push(src); };
+      bh.sawVideo = (src, handle) => { own.live.videos.push({ src, handle: handle === undefined ? null : handle }); };
+      bh.videoOpen = (src, options) => {
+        if (!Video || typeof Video.Open !== "function") return null;
+        if (own.videoHandles.has(src)) return own.videoHandles.get(src);
+        let id = null;
+        try { id = Video.Open(src, options || {}); } catch (e) { warn("video", e); }
+        if (id === null || id === undefined) return null;
+        own.videoHandles.set(src, id);
+        return id;
+      };
+      bh.videoState = (handle) => { try { return Video && typeof Video.State === "function" ? Video.State(handle) : null; } catch (e) { return null; } };
+      bh.videoHover = watchVideo;
+      bh.videoControl = (handle, action, value) => {
+        try {
+          if (!Video) return;
+          if (action === "play" && typeof Video.Play === "function") { Video.Play(handle); ensureVideoTicker(); }
+          else if (action === "pause" && typeof Video.Pause === "function") Video.Pause(handle);
+          else if (action === "seek" && typeof Video.Seek === "function") Video.Seek(handle, Number(value) || 0);
+          else if (action === "muted" && typeof Video.SetMuted === "function") Video.SetMuted(handle, !!value);
+          else if (action === "loop" && typeof Video.SetLoop === "function") Video.SetLoop(handle, !!value);
+          else if (action === "volume" && typeof Video.SetVolume === "function") Video.SetVolume(handle, Number(value) || 0);
+        } catch (e) { warn("video " + action, e); }
+      };
       r.R = Components.create(bh);
       r.h = bh;
     }
@@ -718,7 +772,16 @@ module.exports = plugin.defineWindow((ctx) => {
     const out = [];
     for (const ed of live.editors) { try { out.push(ed.Version()); } catch (e) { } }
     for (const id of live.images) { try { out.push(Images.State(id).status); } catch (e) { } }
-    for (const src of live.videos) { try { out.push(Images.VideoFailed(src) ? 1 : 0); } catch (e) { } }
+    for (const v of live.videos) {
+      if (v && v.handle !== null && v.handle !== undefined && Video && typeof Video.State === "function") {
+        try {
+          const st = Video.State(v.handle) || {};
+          out.push([st.status || "", st.playing ? 1 : 0, st.muted ? 1 : 0, st.loop ? 1 : 0,
+            Math.round((Number(st.time) || 0) * 10), Math.round((Number(st.duration) || 0) * 10),
+            st.width || 0, st.height || 0, st.error || ""].join("~"));
+        } catch (e) { }
+      } else if (v && v.src) { try { out.push(Images.VideoFailed(v.src) ? 1 : 0); } catch (e) { } }
+    }
     return out.join(",");
   }
   // A card, built again only when something it draws with changed. `flat`: inside a dialog, which is
@@ -1188,7 +1251,9 @@ module.exports = plugin.defineWindow((ctx) => {
   // What each session's replies hold, newest message first: only the programs, not the text. It
   // starts with the newest page and takes older ones as a footer further up asks for them. A
   // finished turn keeps its answer (`turns`), so its footer reads nothing again.
-  const PAGE = 40, OLDER = 100, MAX_LOGS = 40;
+  // Pages are small: a message can hold several megabytes of screenshots.
+  const PAGE = 6, OLDER = 8, MAX_LOGS = 40;
+  const readPage = Messages.reader(Server, { warn, textOf: Board.textOf });
   const logs = new Map();
   function logFor(sid) {
     let log = logs.get(sid);
@@ -1321,6 +1386,27 @@ module.exports = plugin.defineWindow((ctx) => {
     return rows.length >= size && cursor && cursor.next ? String(cursor.next) : null;
   }
 
+  function readMessages(sid, log, query, version) {
+    let res = null;
+    try { res = readPage("/api/session/" + Server.EncodeUri(sid) + "/message?" + query, version + ":" + log.tries); } catch (e) { warn("messages", e); }
+    if (res && res.status === "error") failed.add(sid);
+    return res;
+  }
+  function readNewest(sid, log, session) { return readMessages(sid, log, "limit=" + PAGE + "&order=desc", session ? session.messagesVersion : 0); }
+  function readOlder(sid, log, cursor) { return readMessages(sid, log, "limit=" + OLDER + "&cursor=" + Server.EncodeUri(cursor), "older"); }
+  // The last messages for the board, newest first: a second page only when the first has no drawing.
+  function recentRows(sid) {
+    if (!Server || !sid) return null;
+    let session = null;
+    try { session = Sessions ? Sessions.Get(sid) : null; } catch (e) { }
+    const log = logFor(sid), res = readNewest(sid, log, session);
+    if (!res || res.status !== "ready") return null;
+    const rows = rowsOf(res) || NONE, next = nextOf(res, rows, PAGE);
+    if (!next || rows.some((row) => row.kind === "assistant" && row.text.indexOf("<!--pizarra") >= 0)) return rows;
+    const older = readOlder(sid, log, next);
+    return older && older.status === "ready" ? rows.concat(rowsOf(older) || NONE) : null;
+  }
+
   // The programs of one reply: every message of the turn the footer is on.
   function programsOf(sid, props) {
     const mid = props.messageId;
@@ -1330,19 +1416,13 @@ module.exports = plugin.defineWindow((ctx) => {
     if (log.turns.has(turn)) return log.turns.get(turn);
     let session = null;
     try { session = Sessions ? Sessions.Get(sid) : null; } catch (e) { }
-    const read = (query, version) => {
-      let res = null;
-      try { res = Server.Resource("/api/session/" + Server.EncodeUri(sid) + "/message?" + query, version + ":" + log.tries, true); } catch (e) { warn("messages", e); }
-      if (res && res.status === "error") failed.add(sid);
-      return res;
-    };
-    const newest = read("limit=" + PAGE + "&order=desc", session ? session.messagesVersion : 0);
+    const newest = readNewest(sid, log, session);
     if (!newest) return NONE;
     takeNewest(log, newest); // after a failure too: the host keeps the last answer
     const find = () => log.list.findIndex((e) => e.id === mid);
     let at = find();
     while (at < 0 && log.next) {
-      const older = read("limit=" + OLDER + "&cursor=" + Server.EncodeUri(log.next), "older");
+      const older = readOlder(sid, log, log.next);
       if (!older || older.status !== "ready") return NONE;
       takeOlder(log, older);
       at = find();

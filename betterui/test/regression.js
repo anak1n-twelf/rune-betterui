@@ -204,6 +204,43 @@ const items = (list) => list.map((m) => ({ id: m.id, kind: m.type, text: JSON.st
     for (const good of ["https://e.com/p.png", "data:image/png;base64,AAAA", "assets/poster.png", "assets\\poster.png", "./poster.png"])
       ok(p(good).poster === good, "B13: poster keeps " + good, p(good).poster);
   });
+  await test("B13 custom video controls", async () => {
+    const state = { status: "ready", playing: true, muted: false, loop: true, volume: 1, time: 1, duration: 2, width: 1920, height: 1080 };
+    const calls = [];
+    const video = {
+      Open: (src, o) => { calls.push(["open", src, o]); return 7; },
+      State: (id) => state,
+      Play: (id) => { calls.push(["play", id]); state.playing = true; },
+      Pause: (id) => { calls.push(["pause", id]); state.playing = false; },
+      Seek: (id, s) => { calls.push(["seek", id, s]); state.time = s; },
+      SetMuted: (id, m) => { calls.push(["muted", id, m]); state.muted = m; },
+      Release: (id) => { calls.push(["release", id]); },
+    };
+    const s = loadPlugin({ video });
+    const code = 'root = Card("V", [V2])' + '\nV2 = Video("https://e.com/v.mp4", "Demo", {poster: "https://e.com/p.png", muted: false})';
+    const tree = block(s, code);
+    const nodes = [...walk(tree)];
+    const v = nodes.find((n) => n.__node === "video");
+    ok(v && propsOf(v).video === 7 && propsOf(v).controls === false, "B13: controlled video uses the handle and no native controls", JSON.stringify(v && propsOf(v)));
+    ok(calls.some((c) => c[0] === "open" && c[2].muted === false && c[2].playing === true && c[2].loop === true), "B13: open gets the initial options", JSON.stringify(calls));
+    ok(has(tree, "0:01") && has(tree, "0:02"), "B13: time reads from Video.State");
+    await press(tree, "pause"); ok(calls.some((c) => c[0] === "pause" && c[1] === 7), "B13: Pause controls the handle");
+    const tree2 = block(s, code); ok(has(tree2, "play") && !has(tree2, "pause"), "B13: state changes redraw the button");
+    await press(tree2, "mute"); ok(calls.some((c) => c[0] === "muted" && c[2] === true), "B13: Mute toggles the handle");
+    const stage = [...walk(tree2)].map(propsOf).find((p) => typeof p.onHover === "function" && /\.frame$/.test(p.key || ""));
+    ok(!!stage && stage.hoverGroup === true, "B13: the picture follows the pointer");
+    const waits = []; const savedTask = global.task;
+    global.task = { spawn: (f) => { f(); }, wait: (s) => new Promise((go) => waits.push(go)), delay: () => { } };
+    state.playing = true;
+    stage.onHover({ entered: true }); await tick(); ok(waits.length === 1, "B13: the bar ticks under the pointer", String(waits.length));
+    waits.pop()(); await tick(); await tick(); ok(waits.length === 1, "B13: and keeps ticking while it plays", String(waits.length));
+    stage.onHover({ entered: false }); waits.pop()(); await tick(); await tick(); ok(waits.length === 0, "B13: it stops when the pointer leaves", String(waits.length));
+    global.task = savedTask;
+    const seek = [...walk(tree2)].find((n) => propsOf(n).onDrag && propsOf(n).label === "seek");
+    ok(!!seek, "B13: the seek bar is draggable");
+    if (seek) propsOf(seek).onDrag({ fx: 0.25 });
+    ok(calls.some((c) => c[0] === "seek" && c[1] === 7 && Math.abs(c[2] - 0.5) < 1e-9), "B13: dragging seeks by fraction", JSON.stringify(calls));
+  });
   await test("B13 VideoFailed", async () => {
     const s = loadPlugin(); const view = newView();
     const code = 'root = Card("V", [Video("https://e.com/v.mp4", "T")])';
@@ -365,6 +402,28 @@ const items = (list) => list.map((m) => ({ id: m.id, kind: m.type, text: JSON.st
         ok(views.reduce((a, v) => a + v.builds, 0) === built, "B11 (" + tag + "): the active session keeps its cards cached", String(views.reduce((a, v) => a + v.builds, 0) - built));
       } finally { LL.readStatements = real; }
     }
+  });
+  await test("B14 a chat full of screenshots", async () => {
+    // The host keeps each page decoded until it is given back; the plugin has 64 MB for all of it.
+    const shot = "data:image/jpeg;base64," + "A".repeat(2 * 1024 * 1024);
+    const withShot = (id, text) => ({ id, type: "assistant", content: [{ type: "tool", state: { content: [{ type: "file", uri: shot }] } }, { type: "text", text }] });
+    const code = 'root = Card("Far", [Text("among pictures")])';
+    const list = []; for (let i = 0; i < 40; i++) list.push(withShot("m" + i, i ? "about betterui" : "<!--betterui\n" + code + "\n-->")); list.push(user("u0"));
+    const held = new Map(), reads = []; let peak = 0;
+    const resource = (url, version) => {
+      reads.push(url);
+      const q = new URL("http://x" + url).searchParams, at = Number(q.get("cursor") || 0), page = list.slice(at, at + Number(q.get("limit")));
+      const res = { status: "ready", generation: 1, items: items(page), json: { cursor: at + page.length < list.length ? { next: String(at + page.length) } : {} } };
+      held.set(url, res.items.reduce((n, r) => n + r.text.length, 0));
+      peak = Math.max(peak, [...held.values()].reduce((a, b) => a + b, 0));
+      return res;
+    };
+    const s = loadPlugin({ resource, invalidate: (path) => held.delete(path) });
+    ok(has(footer(s, "m39"), "among pictures"), "B14: the card is found");
+    ok(peak < 24 * 1024 * 1024 && held.size === 0, "B14: pages are given back", (peak / 1048576).toFixed(1) + " MB, " + held.size);
+    const n = reads.length; footer(s, "m39"); ok(reads.length === n, "B14: and are not read again", String(reads.length - n));
+    const { withoutFiles } = require("../messages"), quoted = JSON.stringify({ a: 'say "data:' + "x".repeat(3000) + '" now', b: shot, c: 1 });
+    const slim = JSON.parse(withoutFiles(quoted)); ok(slim.b === "" && slim.c === 1 && slim.a.length > 3000, "B14: only real files are cut");
   });
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
