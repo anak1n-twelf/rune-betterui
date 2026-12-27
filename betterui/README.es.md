@@ -1,5 +1,7 @@
 # BetterUI
 
+<p align="center"><img src="docs/images/board.webp" width="880" alt="La pizarra dibujándose con tiza: cómo lanzar una app, con emojis coloreados trazo a trazo"></p>
+
 Respuestas interactivas para OpenCode Rune: gráficos, tablas, líneas de tiempo, formularios y opciones que responden,
 dibujados como tarjetas nativas bajo el mensaje del modelo.
 
@@ -63,9 +65,33 @@ Más de 100 nombres (con alias), unos 75 componentes distintos:
 **La pizarra** (apagada por defecto, en Ajustes › BetterUI, con cuatro estilos: automático, escolar, plano y cuaderno): pide un dibujo o pregunta cómo funciona algo, sin nombrarla, y el agente lo hace con tiza de colores sobre
 el cuadro de escribir.
 
+Los emojis se colorean con la misma tiza 🚀. Ejemplos (los textos están en inglés):
+
+| | |
+| --- | --- |
+| <img src="docs/images/board-school.webp" alt="Pizarra escolar: el ciclo del agua"> | <img src="docs/images/board-blueprint.webp" alt="Plano: por qué la segunda visita a una web es instantánea"> |
+| **Escolar**: *«¿de dónde viene la lluvia?»* | **Plano**: *«¿cómo funciona una caché?»* |
+| <img src="docs/images/board-notebook.webp" alt="Cuaderno: alquilar o comprar una GPU"> | <img src="docs/images/board-white.webp" alt="Pizarra blanca: café de filtro en cuatro pasos"> |
+| **Cuaderno**: *«¿alquilo o compro una GPU?»* | **Automático** en un tema claro: *«¿cómo hago mejor café?»* |
+
 **Reacciones** (apagadas por defecto): cuando no queda nada que decir, el agente puede contestar con un solo emoji animado. Tú
 eliges cada cuánto. Las doce animaciones vienen dentro del plugin
 (Noto Animated Emoji, de Google, CC BY 4.0): no se descarga nada.
+
+<p align="center">
+<img src="emoji/1f602.webp" width="52" alt="laughing">
+<img src="emoji/1f389.webp" width="52" alt="party popper">
+<img src="emoji/1f525.webp" width="52" alt="fire">
+<img src="emoji/1f44f.webp" width="52" alt="clapping">
+<img src="emoji/1f680.webp" width="52" alt="rocket">
+<img src="emoji/1f605.webp" width="52" alt="nervous laugh">
+<img src="emoji/1f62d.webp" width="52" alt="crying">
+<img src="emoji/1f92f.webp" width="52" alt="mind blown">
+<img src="emoji/1f624.webp" width="52" alt="huffing">
+<img src="emoji/1f44d.webp" width="52" alt="thumbs up">
+<img src="emoji/1f64c.webp" width="52" alt="raised hands">
+<img src="emoji/2764_fe0f.webp" width="52" alt="heart">
+</p>
 
 **Memes** (apagados por defecto): con tu propia clave gratuita de GIPHY, algunas reacciones son un GIF. Si pides uno, sale siempre.
 

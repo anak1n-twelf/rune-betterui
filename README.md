@@ -2,14 +2,16 @@
 
 # BetterUI
 
-**Interactive answers for OpenCode Rune: charts, tables, timelines, forms and choices that reply, drawn as native cards under the model's message.**
+**Interactive answers for OpenCode Rune: charts, tables, timelines, forms and choices that reply, drawn as native cards under the model's message. And a chalkboard it draws on, emojis included.**
+
+<img src="betterui/docs/images/board.webp" width="880" alt="The board drawing itself in chalk: how to ship an app, from an idea to launch day, with emojis coloured in stroke by stroke">
 
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/anak1n-twelf/rune-betterui?label=release)](https://github.com/anak1n-twelf/rune-betterui/releases/latest)
 [![OpenCode Rune](https://img.shields.io/badge/OpenCode%20Rune-contract%201.22-6f42c1)](https://github.com/anomalyco/opencode-rune)
 [![Platform](https://img.shields.io/badge/platform-Windows-2ea44f)](#install)
 
-[What it is](#what-it-is) · [Tour](#tour) · [Board, reactions and memes](#board-reactions-and-memes) · [Catalog](#catalog) · [Install](#install) · [Install with an agent](#install-with-an-agent) · [Updating](#updating) · [Repository](#repository-layout) · [Docs](#project-docs) · [Español](betterui/README.es.md)
+[What it is](#what-it-is) · [Board and emojis](#board-reactions-and-memes) · [Tour](#tour) · [Catalog](#catalog) · [Install](#install) · [Install with an agent](#install-with-an-agent) · [Updating](#updating) · [Repository](#repository-layout) · [Docs](#project-docs) · [Español](betterui/README.es.md)
 
 </div>
 
@@ -39,6 +41,78 @@ next = Suggestions(["Why did Friday spike?", "Compare with November"])
 - **Reactions and memes.** When nothing is left to say, the agent may answer with one animated emoji, or with a GIF if you add
   your own GIPHY key. Both off by default.
 
+## Board, reactions and memes
+
+All three are off until you turn them on in **Settings › BetterUI**.
+
+### The board
+
+Ask for a drawing, or how something works, and the agent draws it in chalk over the composer, stroke by stroke. Emojis are
+coloured in with the same chalk 🚀. Save a drawing and open it again in any chat. It is drawn in a local page that comes with
+the plugin and loads nothing from the network.
+
+| | |
+| --- | --- |
+| <img src="betterui/docs/images/board-school.webp" alt="School board: the water cycle with sun, vapour, cloud and river"> | <img src="betterui/docs/images/board-blueprint.webp" alt="Blueprint: why the second visit to a site is instant, with a cache in front of the slow part"> |
+| **School board**: *"where does rain come from?"* | **Blueprint**: *"how does caching work?"* |
+| <img src="betterui/docs/images/board-notebook.webp" alt="Notebook: renting a GPU against buying one, with ticks and crosses"> | <img src="betterui/docs/images/board-white.webp" alt="White board: four numbered steps to make pour-over coffee"> |
+| **Notebook**: *"should I rent or buy a GPU?"* | **Automatic** on a light theme: *"how do I make better coffee?"* |
+
+Automatic is the black board at the top of this page on dark themes, and the white one on light themes. These drawings
+come from the plugin's own board page, with example content.
+
+<details>
+<summary>What the agent writes for the drawing at the top</summary>
+
+```text
+title Ship your app without drama 🚀
+sub From an idea to a calm launch day
+row
+  icon you 🧑‍💻 blue: You | with an idea
+  zone build 🛠️ violet row: Build
+    card code 🧠 big: Prototype | ugly but alive
+    card test 🧪 teal: Try it | with 3 friends
+  card ship 🎉 lime: Launch | on a Tuesday
+you => code: 1 start ⚡
+code -> test: 2 show
+test ~> code: 3 fix 🐛
+test -> ship
+callout ship: never on a Friday! 😱
+key Launch small, learn fast 💡
+```
+
+It gives no positions or sizes: the plugin lays it out.
+
+</details>
+
+### Reactions
+
+A closing message may get one animated emoji instead of a sentence. You set how often. All twelve come with the plugin
+([Noto Animated Emoji](https://googlefonts.github.io/noto-emoji-animation/) by Google, CC BY 4.0, scaled down):
+
+<p align="center">
+<img src="betterui/emoji/1f602.webp" width="52" alt="laughing">
+<img src="betterui/emoji/1f389.webp" width="52" alt="party popper">
+<img src="betterui/emoji/1f525.webp" width="52" alt="fire">
+<img src="betterui/emoji/1f44f.webp" width="52" alt="clapping">
+<img src="betterui/emoji/1f680.webp" width="52" alt="rocket">
+<img src="betterui/emoji/1f605.webp" width="52" alt="nervous laugh">
+<img src="betterui/emoji/1f62d.webp" width="52" alt="crying">
+<img src="betterui/emoji/1f92f.webp" width="52" alt="mind blown">
+<img src="betterui/emoji/1f624.webp" width="52" alt="huffing">
+<img src="betterui/emoji/1f44d.webp" width="52" alt="thumbs up">
+<img src="betterui/emoji/1f64c.webp" width="52" alt="raised hands">
+<img src="betterui/emoji/2764_fe0f.webp" width="52" alt="heart">
+</p>
+
+### Memes and the server half
+
+- **Memes.** With your own free GIPHY key some reactions are a GIF, and asking for one ("show me a meme") always brings it.
+- **Server half.** Included when you install with `opencode plugin add`: it decides the odds of a reaction outside the model and
+  tells the model when a message comes from the phone app, which draws no cards. With the zip, copy `betterui/server/` to
+  `%USERPROFILE%\.config\opencode\plugins\betterui-reactions` and restart the OpenCode server; if you later switch to the
+  package, remove that folder first (same plugin ID).
+
 ## Tour
 
 Real captures from OpenCode Rune, dark theme, default style. The data is made up.
@@ -51,21 +125,6 @@ Real captures from OpenCode Rune, dark theme, default style. The data is made up
 | **Choice**: the picked option is sent as your reply | **Form** with validation: submit stays off until the required email is filled in |
 | <img src="betterui/docs/images/datatable.png" alt="DataTable with search, pagination and a copy CSV button"> | <img src="betterui/docs/images/settings-styles.png" alt="BetterUI settings page with a live preview and the style gallery"> |
 | **DataTable** with search, sorting, pages and Copy CSV | **Settings**: one style for dark mode, one for light, with a live preview |
-
-## Board, reactions and memes
-
-All three are off until you turn them on in **Settings › BetterUI**.
-
-- **Board.** Drawings in chalk over the composer: a black board on dark themes, a white one with charcoal on light ones,
-  or a school board, a blueprint or a notebook. Emojis are coloured in with the chalk 🚀. The agent uses it for drawings, diagrams and explanations of how something works. Save a drawing and open it again in any chat.
-  It is drawn in a local page that comes with the plugin and loads nothing from the network.
-- **Reactions.** A closing message may get one animated emoji instead of a sentence. You set how often. The twelve animations
-  come with the plugin.
-- **Memes.** With your own free GIPHY key some reactions are a GIF, and asking for one ("show me a meme") always brings it.
-- **Server half.** Included when you install with `opencode plugin add`: it decides the odds of a reaction outside the model and
-  tells the model when a message comes from the phone app, which draws no cards. With the zip, copy `betterui/server/` to
-  `%USERPROFILE%\.config\opencode\plugins\betterui-reactions` and restart the OpenCode server; if you later switch to the
-  package, remove that folder first (same plugin ID).
 
 ## Catalog
 
