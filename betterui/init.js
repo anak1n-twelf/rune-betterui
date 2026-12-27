@@ -1253,7 +1253,8 @@ module.exports = plugin.defineWindow((ctx) => {
   //   root = Card(…)
   //   -->
   // which the chat doesn't show, and the card draws under the reply in its message footer.
-  const COMMENT = /<!--\s*betterui\b/gi;
+  // A space or a line end follows the word: `<!--betterui` in a sentence, or quoted inside JSON (`<!--betterui\n`), is a mention.
+  const COMMENT = /<!--\s*betterui(?=\s)/gi;
   const FENCE = /^[ \t]*```+[ \t]*ui[ \t]*\n([\s\S]*?)\n[ \t]*```+[ \t]*$/gim;
   const NONE = [];
 
@@ -1367,8 +1368,9 @@ module.exports = plugin.defineWindow((ctx) => {
     // The host starts a turn at a user message or a shell command; a plugin's Chat.send can land as
     // a system notice.
     const starts = row.kind === "user" || row.kind === "system" || row.kind === "shell";
+    const quoted = row.kind === "synthetic"; // the host's own note, which may quote another chat
     let programs = NONE;
-    if (!starts && /betterui|<!--pizarra|```+[ \t]*ui/i.test(row.text)) { try { programs = programsIn(Board.textOf(JSON.parse(row.text))); } catch (e) { warn("message", e); } }
+    if (!starts && !quoted && /betterui|<!--pizarra|```+[ \t]*ui/i.test(row.text)) { try { programs = programsIn(Board.textOf(JSON.parse(row.text))); } catch (e) { warn("message", e); } }
     return { id: row.id, starts, notice: row.kind === "system", step: row.kind === "assistant", programs };
   }
   // The newest page over what is known: the older messages stay when the two overlap.

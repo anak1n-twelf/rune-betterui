@@ -109,4 +109,4 @@ src = Sources([["Benchmarks", "https://example.com/bench"], ["Battery test", "ht
 
 ## Before you send
 
-Close every quote and bracket: a statement that can't be read is left out, and the user sees that a part is missing. No `;`, no `//` inside expressions, inner quotes as `\"`, never `-->` inside a text (write `→`). Names are CamelCase exactly as above; an unknown one draws nothing. `root` exactly once.
+Close every quote and bracket: a statement that can't be read is left out, and the user sees that a part is missing. Check the end of long lines: `Choice([Option("A", "why", "video", reply("A"))])` closes the option, the list and `Choice`. No `;`, no `//` inside expressions, inner quotes as `\"`, never `-->` inside a text (write `→`). Names are CamelCase exactly as above; an unknown one draws nothing. `root` exactly once.

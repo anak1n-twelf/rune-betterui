@@ -31,18 +31,33 @@ const card = (s, code, more) => s.reg.blocks[0].render(null, Object.assign({ cod
 
   // 2. a part that can't be read
   { const r = L.readStatements('root = Card("A", [a, b, c])\na = Metric("x", 1\nb = Text("ok")\nc = Text("open)\nd = Text("last")');
-    ok(r.stmts.map((x) => x.name).join() === "root,b,d" && r.broken.map((x) => x.line + x.name).join() === "2a,4c", "goes on at the next statement", r.stmts.map((x) => x.name), r.broken); }
+    ok(r.stmts.map((x) => x.name).join() === "root,a,b,d" && r.broken.map((x) => x.line + x.name).join() === "4c", "goes on at the next statement", r.stmts.map((x) => x.name), r.broken); }
   ok(L.parseProgram('a = [\n  "x = 1",\n  2\n]\nb = 3').map((x) => x.name).join() === "a,b", "a list over several lines is one statement");
   ok(!L.readStatements('$n = 12', true).stmts[0].complete && L.readStatements('$n = 12').stmts[0].complete, "the last line is not finished while it streams");
-  { const s = loadPlugin(), code = 'root = Card("Whole", [a, b])\na = Metric("x", 1\nb = Text("still here")', t = card(s, code);
+  { const s = loadPlugin(), code = 'root = Card("Whole", [a, b])\na = Metric("x, 1)\nb = Text("still here")', t = card(s, code);
     ok(words(t).includes("still here") && words(t).includes("part of this card is missing") && words(t).includes("Line 2"), "says what is missing", words(t));
     pressable(t, "Ask to fix").onPress({}); pressable(t, "Ask to fix").onPress({}); await settle(); ok(s.prompts.length === 1 && /Line 2/.test(s.prompts[0]), "asks once", s.prompts); ok(props([...walk(card(s, code))].find((x) => props(x).key === "betterui.gap.fix")).disabled, "and then rests"); }
-  { const s = loadPlugin(); ok(words(card(s, 'root = Card("A", [Metric(1)')).includes("could not be read"), "nothing left: says so"); ok(!words(card(s, 'root = Card("A", [Metric("x", 1', { streaming: true })).includes("missing"), "silent while it streams"); ok(!named(card(s, 'root = Card("Fine", [Text("a")])'), "betterui.gap"), "silent when all is well"); }
-  { const src = Array.from({ length: 6000 }, (_, i) => `a${i} = Metric("x", ${i}`).join("\n"), t0 = Date.now(), r = L.readStatements(src); ok(Date.now() - t0 < 1500 && r.broken.length > 5000, "many broken lines stay quick", Date.now() - t0); }
+  { const s = loadPlugin(); ok(words(card(s, 'root = Card("A, [Metric(1)')).includes("could not be read"), "nothing left: says so"); ok(!words(card(s, 'root = Card("A", [Metric("x", 1', { streaming: true })).includes("missing"), "silent while it streams"); ok(!named(card(s, 'root = Card("Fine", [Text("a")])'), "betterui.gap"), "silent when all is well"); }
+  { const src = Array.from({ length: 6000 }, (_, i) => `a${i} = Metric("x", ${i}`).join("\n"), t0 = Date.now(), r = L.readStatements(src); ok(Date.now() - t0 < 1500 && r.stmts.length > 5000, "many broken lines stay quick", Date.now() - t0); }
   { const footer = (s, text) => s.reg.slots.find((x) => x.id === "betterui-footer").render(newView(), { sessionId: "s1", messageId: "m", steps: 1, completed: true });
     const load = (text) => loadPlugin({ resource: () => ({ status: "ready", generation: 1, items: [{ id: "m", kind: "assistant", text: JSON.stringify({ id: "m", type: "assistant", content: [{ type: "text", text }] }) }, { id: "u", kind: "user", text: "{}" }] }) });
     const t = footer(load('Hi\n<!--betterui\nroot = Card("Arrow", [a, b])\na = Text("A --> B")\nb = Text("after")\n-->\nbye')); ok(words(t).includes("A --> B") && words(t).includes("after"), "an arrow inside quotes does not end the comment", words(t));
     const two = footer(load('<!--betterui\nroot = Card("One", [Text("x)])\n-->\n\n<!--betterui\nroot = Card("Two", [Text("y")])\n-->')); ok(words(two).includes("Two"), "an open quote does not swallow the next card", words(two)); }
+
+  // 2b. a bracket the model forgot (all from real chats), and the ones that are left alone
+  { const ast = (c) => JSON.stringify(L.readStatements(c).stmts.map((x) => [x.name, x.ast])), same = (bad, good, what) => ok(ast(bad) === ast(good) && !L.readStatements(bad).broken.length, what, ast(bad));
+    const two = 'Option("1080p", "15 min; 4K", "rocket", reply("Yes")), Option("2K", "8 h", "video", reply("2K"))';
+    same('root = Card("V", [o])\no = Choice([' + two + ']', 'root = Card("V", [o])\no = Choice([' + two + '])', "the last bracket of the program");
+    same('o = Choice([' + two + ']\nb = Text("x")', 'o = Choice([' + two + '])\nb = Text("x")', "and in the middle of it");
+    same('steps = ["One; two", "Three"], 0)', 'steps = Steps(["One; two", "Three"], 0)', "a component left out in front");
+    same('o = Choice([Option("A", "a", "x", reply("A"), Option("B", "b", "x", reply("B"))])', 'o = Choice([Option("A", "a", "x", reply("A")), Option("B", "b", "x", reply("B"))])', "one option not closed before the next");
+    same('b = Text("x"))', 'b = Text("x")', "one too many");
+    for (const c of ['k = KeyValue([["a", "b", ["c", "d"], ["e", "f"]])', 't = Table(["a", "b", [["1", "2"]])', 'm = Metrics([Metric("S", money(48210, "+12%")])', 'b = Actions([Button("A", reply("x", "primary")])', 'x = ["a", "b"], 0)']) { const r = L.readStatements(c); ok(r.broken.length === 1 && !r.stmts.length, "in doubt it says so, and loses nothing quietly: " + c, r.stmts); }
+    ok(L.readStatements('o = Choice([' + two + ']', true).stmts.length === 0, "nothing is guessed while it streams"); }
+  { const footer = (kind, text) => words(loadPlugin({ resource: () => ({ status: "ready", generation: 1, items: [{ id: "m", kind, text: JSON.stringify({ id: "m", type: kind, content: [{ type: "text", text }], text }) }, { id: "u", kind: "user", text: "{}" }] }) }).reg.slots.find((x) => x.id === "betterui-footer").render(newView(), { sessionId: "s1", messageId: "m", steps: 1, completed: true }) || {});
+    const real = '<!--betterui\nroot = Card("Mine", [Text("hello")])\n-->', quoted = JSON.stringify(real);
+    ok(footer("assistant", real).includes("hello"), "a card in the reply"); ok(!footer("synthetic", real).trim(), "another chat quoted in a note of the host is no card", footer("synthetic", real));
+    ok(!footer("assistant", "It was " + quoted + "\nand\n-->").trim(), "nor is one quoted as JSON"); ok(!footer("assistant", "No `<!--betterui`/`x = y` here,\nnor\n-->").trim(), "nor its name in a sentence"); }
 
   // 3. links that are not web addresses
   { const s = loadPlugin(), t = card(s, 'root = Card("L", [a, b])\na = Sources([["README", "docs/README.md"]])\nb = Link("Docs", "www.example.com/docs")'); pressable(t, "README").onPress({}); pressable(t, "Docs").onPress({}); await settle();
@@ -90,7 +105,7 @@ const card = (s, code, more) => s.reg.blocks[0].render(null, Object.assign({ cod
     ok(colorOf(t, "+5%") === P.successInk && typeof colorOf(t, "+5%") === "string", "a rise is good by default", colorOf(t, "+5%"));
     const texts = [...walk(t)].filter((x) => x.__node === "text"), none = texts.filter((x) => props(x).color === "text-weak" && x.args[0] === "+5%"); ok(none.length === 1, "neutral for {good: none}", texts.map((x) => [x.args[0], props(x).color])); ok(colorOf(t, "−5%") === P.successInk, "a fall is good for {good: down}", colorOf(t, "−5%")); }
   // 17. asking to fix once per version, even with the same id
-  { const s = loadPlugin(), broken = (tag) => `root = Card("A", [Text("${tag}")], {id: "trip"})\na = Metric("x", 1`;
+  { const s = loadPlugin(), broken = (tag) => `root = Card("A", [Text("${tag}")], {id: "trip"})\na = Metric("x, 1)`;
     pressable(card(s, broken("one")), "Ask to fix").onPress({}); await settle(); ok(s.prompts.length === 1, "asked once");
     const again = card(s, broken("two")), btn = [...walk(again)].find((x) => props(x).key === "betterui.gap.fix"); ok(btn && !props(btn).disabled && words(btn).includes("Ask to fix"), "a new version can be asked about", props(btn || {})); pressable(again, "Ask to fix").onPress({}); await settle(); ok(s.prompts.length === 2, "and is", s.prompts.length); }
   // 18. an empty reply does not use up the one message

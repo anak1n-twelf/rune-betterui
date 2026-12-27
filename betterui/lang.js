@@ -103,8 +103,8 @@ function tokenize(src) {
   return toks;
 }
 
-function parseExpression(src) {
-  const toks = tokenize(src);
+function parseExpression(src) { return parseTokens(tokenize(src)); }
+function parseTokens(toks) {
   let p = 0, nest = 0;
   const deeper = () => { if (++nest > MAX_NEST) throw new Error("nested too deep"); };
   const peek = () => toks[p];
@@ -212,6 +212,71 @@ function depthOf(s, state) {
   return { d, q, end };
 }
 
+// A statement that only lacks a bracket, which is how a model most often slips: `Choice([Option("A")]`,
+// `steps = ["a", "b"], 0)`. Brackets are added where they can only go, and what comes out has to parse;
+// a quote left open or anything in doubt is null, and the card says that a part is missing.
+const CLOSER = { "(": ")", "[": "]", "{": "}" };
+const LISTS = ["Steps", "Timeline", "KeyValue", "Table", "List", "Checklist", "Sources", "Suggestions", "Choice", "Actions", "Tabs", "Accordion"];
+function mend(name, src) {
+  let toks;
+  try { toks = tokenize(src).slice(0, -1); } catch (e) { return null; }
+  const out = [], open = [], op = (v) => ({ t: "op", v });
+  // What a bracket holds directly. One left open earlier takes in what came after it, so its items are of
+  // more than one kind (`["a", "b", ["c", "d"]`): there the missing bracket could be anywhere.
+  const kindOf = (tk) => tk.t === "op" ? tk.v : tk.t === "shared" ? "state" : tk.t;
+  const sure = (o) => o.close === "]" ? o.kinds.size < 2 : o.close === ")" ? !o.parts : false;
+  let doubt = false, added = false, mixed = false;
+  const shut = () => { const o = open.pop(); if (!sure(o)) doubt = true; added = true; out.push(op(o.close)); };
+  const ends = (i) => toks.slice(i).every((x) => x.t === "op" && (x.v === ")" || x.v === "]" || x.v === "}"));
+  let bare = false; // a comma outside every bracket
+  for (let i = 0; i < toks.length; i++) {
+    const tk = toks[i], next = toks[i + 1], prev = out[out.length - 1];
+    if (tk.t === "id" && /^[A-Z]/.test(tk.v) && next && next.t === "op" && next.v === "(" && prev && prev.t === "op") {
+      // A component is never an argument of an action, nor directly of another one like it: that one was not closed.
+      if (prev.v === ",") {
+        out.pop();
+        while (open.length && open[open.length - 1].call && (open[open.length - 1].call === tk.v || /^[a-z]/.test(open[open.length - 1].call))) shut();
+        out.push(prev);
+      } else if (prev.v === ")") out.push(op(","));
+    }
+    const top = open[open.length - 1], before = out[out.length - 1];
+    if (top && before.t === "op" && (before.v === "," || before.v === "[" || before.v === "(")) {
+      top.kinds.add(kindOf(tk));
+      if (tk.t === "id" && /^[A-Z]/.test(tk.v)) top.parts = true;
+    }
+    if (tk.t === "op" && CLOSER[tk.v]) open.push({ kinds: new Set(), parts: false, close: CLOSER[tk.v], call: tk.v === "(" && prev && prev.t === "id" ? prev.v : "" });
+    else if (tk.t === "op" && (tk.v === ")" || tk.v === "]" || tk.v === "}")) {
+      if (!open.some((o) => o.close === tk.v)) {
+        if (open.length || i < toks.length - 1) return null;
+        if (!bare) break; // one too many at the end
+        const lost = LISTS.find((c) => c.toLowerCase() === name.toLowerCase());
+        if (!lost) return null;
+        out.unshift({ t: "id", v: lost }, op("("));
+      }
+      if (open.length && open[open.length - 1].close !== tk.v && !ends(i)) return null;
+      while (open.length && open[open.length - 1].close !== tk.v) shut();
+      const o = open.pop();
+      if (o && !sure(o) && o.close === "]" && ends(i)) mixed = true; // its own bracket may have been the lost one
+    } else if (tk.t === "op" && tk.v === "," && !open.length) bare = true;
+    out.push(tk);
+  }
+  while (open.length) shut();
+  if (doubt || (added && mixed)) return null;
+  out.push({ t: "eof", v: "" });
+  try {
+    const ast = parseTokens(out);
+    walkAst(ast, (n) => { if (n.k === "call" && overfull(n)) doubt = true; });
+    return doubt ? null : ast;
+  } catch (e) { return null; }
+}
+// An action or helper holding what was meant for the component around it: `Metric("Sales", money(48210, "+12%")`.
+const SINGLE = ["reply", "copy", "open", "compact", "pct", "upper", "lower", "str", "num", "floor", "ceil", "abs", "len"];
+function overfull(n) {
+  if (SINGLE.indexOf(n.name) >= 0) return n.args.length > 1;
+  const cur = n.args[1];
+  return n.name === "money" && (n.args.length > 2 || (!!cur && cur.k === "lit" && (cur.v === null || /\d/.test(String(cur.v)))));
+}
+
 const STMT = /^(\$|@)?([A-Za-z_][A-Za-z0-9_]*)\s*=(?!=)\s*([\s\S]+)$/;
 const STARTS = /^\s*[$@]?[A-Za-z_][A-Za-z0-9_]*\s*=(?!=)/;
 const MAX_RETRIES = 40;
@@ -238,10 +303,13 @@ function readStatements(code, streaming) {
     if (m) { try { ast = parseExpression(m[3]); } catch (e) { /* unfinished or broken: left out, the rest still renders */ } }
     if (ast) { stmts.push({ state: m[1] === "$", shared: m[1] === "@", name: m[2], ast, complete: !open && !(streaming && last) }); i = end + 1; continue; }
     if (streaming && last) break;
-    // Words that are no statement at all are only passed over.
-    if (m || /[=(]/.test(lines[i])) broken.push({ line: i + 1, name: m ? m[2] : "", text: lines[i].trim().slice(0, 80) });
     let next = i + 1;
     if (end > i) { retries++; while (next <= end && !STARTS.test(lines[next])) next++; }
+    const own = m ? STMT.exec(lines.slice(i, next).join("\n").trim().replace(/;$/, "")) : null;
+    ast = own ? mend(own[2], own[3]) : null;
+    if (ast) { stmts.push({ state: own[1] === "$", shared: own[1] === "@", name: own[2], ast, complete: true }); i = next; continue; }
+    // Words that are no statement at all are only passed over.
+    if (m || /[=(]/.test(lines[i])) broken.push({ line: i + 1, name: m ? m[2] : "", text: lines[i].trim().slice(0, 80) });
     i = next;
   }
   return { stmts, broken };

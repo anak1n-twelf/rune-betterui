@@ -2,6 +2,10 @@
 
 ## 0.12.1 - 2026-12-26
 
+- **Cards with a forgotten bracket are drawn whole.** A model often leaves out the last `)` of a long list of options,
+  and the options were replaced by "A part of this card is missing". When there is only one way to complete it, the card
+  is completed; in doubt it still says so, and no row is ever dropped in silence.
+- **A card quoted from another chat is not taken for a broken one**, so nobody is asked to fix a card that is not theirs.
 - **A reply the server refuses no longer looks sent.** The card goes back to unanswered and says so. A second press while a
   reply is on its way is ignored, so cards that take several answers do not send one twice.
 - **Arabic, Hebrew and other right-to-left scripts are written from the right on the board**, stroke by stroke, also when
