@@ -1,5 +1,6 @@
 {
   "sent": "Sent: {{text}}",
+  "sentOk": "Reply sent",
   "change": "Change",
   "choose": "Choose…",
   "total": "total",
@@ -135,5 +136,11 @@
   "pause": "Pause",
   "mute": "Mute",
   "unmute": "Sound on",
-  "seek": "Seek video"
+  "seek": "Seek video",
+  "moreRows": "+{{n}} more",
+  "altSeries": "Series {{n}}",
+  "altImage": "Image",
+  "altVideo": "Video",
+  "altStepperDec": "Decrease",
+  "altStepperInc": "Increase"
 }

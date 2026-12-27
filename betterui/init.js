@@ -1,4 +1,4 @@
-// BetterUI: generative UI for OpenCode Rune replies, complementing the built-in Rune UI.
+// BetterUI: generative UI for OpenCode Desktop replies, complementing the built-in Rune UI.
 // Rune UI sketches static interfaces in ```ui fences; BetterUI renders live data and interactive
 // choices from a small program in a hidden <!--betterui … --> comment. The plugin checks it against
 // a closed catalog (components.js), renders it with the host's native parts, keeps $state in the
@@ -49,7 +49,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Sessions = svc("Sessions");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.12.0", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.12.1", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   const blocks = new Map();
@@ -264,6 +264,9 @@ module.exports = plugin.defineWindow((ctx) => {
 
   // ---------------------------------------------------------------- helpers
   function warn(what, e) { try { if (Console) Console.Warn("betterui: " + what + ": " + (e && e.message ? e.message : e)); } catch (x) { } }
+  function announce(msg, politeness) {
+    try { if (App && typeof App.Announce === "function") App.Announce(String(msg === undefined || msg === null ? "" : msg), politeness || "polite"); } catch (e) { }
+  }
   // Runs `fn` after `seconds`; false when the host has no scheduler.
   function later(seconds, fn) {
     try { if (typeof task !== "undefined" && task.delay) { task.delay(seconds, fn); return true; } } catch (e) { }
@@ -298,7 +301,7 @@ module.exports = plugin.defineWindow((ctx) => {
   function touch(block) { block.rev++; bump(); }
   function t(key, vars) {
     try { if (I18n) { const s = I18n.T(key, vars || {}); if (s && s !== key) return s; } } catch (e) { }
-    const en = { sent: "Sent: {{text}}", change: "Change", choose: "Choose…", total: "total", ofTotal: "{{done}} of {{total}}", building: "Building view…", copied: "Copied", sendFailed: "Couldn't send the reply", reset: "Reset", send: "Send", next: "Next", previous: "Previous", search: "Search…", noResults: "No results", noData: "No data", errRequired: "This field is required.", errEmail: "Enter a valid email.", errUrl: "Enter a valid URL.", errNumber: "Enter a valid number.", errHhmm: "Use the HH:MM format.", errMinLen: "At least {{n}} characters.", errMaxLen: "At most {{n}} characters.", errMin: "At least {{n}}.", errMax: "At most {{n}}.", styleDefault: "Apple (default)", styleDarkTitle: "Style in dark mode", styleDarkDesc: "Colors of BetterUI cards while the app is dark.", styleLightTitle: "Style in light mode", styleLightDesc: "Colors of BetterUI cards while the app is light.", styleGallery: "Styles", styleGalleryDesc: "Each style on its own background. Click one to use it in its mode.", stylePageDesc: "How BetterUI cards look in the chat", copy: "Copy", copyCsv: "Copy CSV", expand: "Expand", pin: "Pin", unpin: "Unpin", copyProgram: "Copy program", savedTitle: "Saved", savedPanelTitle: "BetterUI", savedDesc: "BetterUI cards you pinned, in any chat.", savedEmpty: "No saved cards yet. Pin one from its card.", savedUntitled: "Untitled card", pinned: "Pinned", unpinned: "Unpinned", delete: "Delete", deleted: "Deleted", open: "Open", close: "Close", importTitle: "Import program", importDesc: "Paste a BetterUI program (comment or ui fence) to preview and save it.", importSave: "Save", importInvalid: "That program doesn't look valid.", copyFailed: "Couldn't copy to the clipboard", unavailable: "Not available here", savedCommand: "Open saved cards", importCommand: "Import a BetterUI program", preview: "Preview", scrollHint: "Scroll for more", minPickOne: "Choose at least {{n}} option.", minPick: "Choose at least {{n}} options.", columnN: "Column {{n}}", changes: "Changes", before: "Before", after: "After", rowsCount: "{{shown}} of {{total}} rows", reviews: "{{n}} reviews", buy: "Buy", movePrev: "Move to the previous column", moveNext: "Move to the next column", noCards: "No cards", cardClosed: "Closed", cardClosedTip: "Locked after a new message. Still readable; you can expand, pin or copy it.", stylePreviewTitle: "Live preview", stylePreviewSample: "Sample card", stylePreviewSub: "How cards appear in your chat", copyCard: "Copy as text", partMissing: "A part of this card is missing.", cardMissing: "This card could not be read.", lineN: "Line {{n}}", askFix: "Ask to fix it", fixAsked: "Asked", fixPrompt: "Part of the card in your reply could not be read. Line {{n}}: {{text}} Send the whole card again, corrected.", fixPromptNoRoot: "The card in your reply could not be drawn: it has no root component. Send the whole card again, corrected.", savedFull: "{{n}} cards are saved, the most there can be. Delete one to save another.", boardFailed: "The board could not open. Try again.", chart: "Chart", trend: "Trend", tooBig: "This card is too large to draw.", boardTitle: "Board", boardDesc: "The agent draws its explanations in chalk, over the composer. Keeps a web page open while it is on.", boardStyle: "Board style", boardStyleDesc: "Automatic is the black board on dark themes and the white one on light themes. The others stay the same on every theme.", boardStyle_auto: "Automatic", boardStyle_escolar: "School board", boardStyle_plano: "Blueprint", boardStyle_cuaderno: "Notebook", boardPace: "Chalk speed", boardPaceDesc: "At the far end the whole drawing appears at once.", boardNow: "at once", boardShow: "See it on the board", boardAgain: "Draw again", boardSize: "Change size", boardCommand: "Show the board", memes: "Memes from the internet", memesDesc: "Some reactions become a GIF that fits the moment, found on GIPHY, and you can ask for one: \"show me a meme\". Only a few words are sent to GIPHY, never the chat.", memeKey: "Your GIPHY key", memeKeyDesc: "Free at developers.giphy.com: Create an App, choose API. It is kept in your system's credential store.", memeKeyOn: "Saved in your system's credential store.", memeKeyForget: "Remove key", memeKeySaved: "GIPHY key saved", memeKeyBad: "GIPHY did not accept that key.", memeNone: "GIPHY did not answer. Try again in a while.", memeTry: "Try one", memeChance: "Chance of a meme", memeChanceDesc: "Of the agent's own reactions, how many are a meme. The rest are the animated emoji. One you ask for always comes.", meme_laugh: "Laughs", meme_laugh_d: "Jokes and everything that makes you laugh.", meme_drama: "Drama", meme_drama_d: "Annoyance, anger, \"I don't believe you\", panic and silly mistakes.", meme_win: "Wins", meme_win_d: "Launches, good news, applause and \"let's go\".", meme_close: "All good", meme_close_d: "\"Ok\", \"thanks\" and goodbyes.", reactTitle: "Reactions", reactDesc: "When there is nothing left to say, the agent may answer like a person: with one animated emoji. They are Noto Animated Emoji by Google (CC BY 4.0) and come with the plugin.", reactEmoji: "Chance with a plain \"ok\"", reactEmojiDesc: "\"Ok\", \"thanks\", \"done\". The rest of the time, a short sentence.", reactGif: "Chance when there is feeling", reactGifDesc: "Laughs, joy, anger, annoyance: the agent judges. On a phone it is a plain emoji.", boardKind: "Drawing", boardNoChat: "Open a chat first to see the drawing." };
+    const en = { sent: "Sent: {{text}}", sentOk: "Reply sent", moreRows: "+{{n}} more", altSeries: "Series {{n}}", altImage: "Image", altVideo: "Video", altStepperDec: "Decrease", altStepperInc: "Increase", change: "Change", choose: "Choose…", total: "total", ofTotal: "{{done}} of {{total}}", building: "Building view…", copied: "Copied", sendFailed: "Couldn't send the reply", reset: "Reset", send: "Send", next: "Next", previous: "Previous", search: "Search…", noResults: "No results", noData: "No data", errRequired: "This field is required.", errEmail: "Enter a valid email.", errUrl: "Enter a valid URL.", errNumber: "Enter a valid number.", errHhmm: "Use the HH:MM format.", errMinLen: "At least {{n}} characters.", errMaxLen: "At most {{n}} characters.", errMin: "At least {{n}}.", errMax: "At most {{n}}.", styleDefault: "Apple (default)", styleDarkTitle: "Style in dark mode", styleDarkDesc: "Colors of BetterUI cards while the app is dark.", styleLightTitle: "Style in light mode", styleLightDesc: "Colors of BetterUI cards while the app is light.", styleGallery: "Styles", styleGalleryDesc: "Each style on its own background. Click one to use it in its mode.", stylePageDesc: "How BetterUI cards look in the chat", copy: "Copy", copyCsv: "Copy CSV", expand: "Expand", pin: "Pin", unpin: "Unpin", copyProgram: "Copy program", savedTitle: "Saved", savedPanelTitle: "BetterUI", savedDesc: "BetterUI cards you pinned, in any chat.", savedEmpty: "No saved cards yet. Pin one from its card.", savedUntitled: "Untitled card", pinned: "Pinned", unpinned: "Unpinned", delete: "Delete", deleted: "Deleted", open: "Open", close: "Close", importTitle: "Import program", importDesc: "Paste a BetterUI program (comment or ui fence) to preview and save it.", importSave: "Save", importInvalid: "That program doesn't look valid.", copyFailed: "Couldn't copy to the clipboard", unavailable: "Not available here", savedCommand: "Open saved cards", importCommand: "Import a BetterUI program", preview: "Preview", scrollHint: "Scroll for more", minPickOne: "Choose at least {{n}} option.", minPick: "Choose at least {{n}} options.", columnN: "Column {{n}}", changes: "Changes", before: "Before", after: "After", rowsCount: "{{shown}} of {{total}} rows", reviews: "{{n}} reviews", buy: "Buy", movePrev: "Move to the previous column", moveNext: "Move to the next column", noCards: "No cards", cardClosed: "Closed", cardClosedTip: "Locked after a new message. Still readable; you can expand, pin or copy it.", stylePreviewTitle: "Live preview", stylePreviewSample: "Sample card", stylePreviewSub: "How cards appear in your chat", copyCard: "Copy as text", partMissing: "A part of this card is missing.", cardMissing: "This card could not be read.", lineN: "Line {{n}}", askFix: "Ask to fix it", fixAsked: "Asked", fixPrompt: "Part of the card in your reply could not be read. Line {{n}}: {{text}} Send the whole card again, corrected.", fixPromptNoRoot: "The card in your reply could not be drawn: it has no root component. Send the whole card again, corrected.", savedFull: "{{n}} cards are saved, the most there can be. Delete one to save another.", boardFailed: "The board could not open. Try again.", chart: "Chart", trend: "Trend", tooBig: "This card is too large to draw.", boardTitle: "Board", boardDesc: "The agent draws its explanations in chalk, over the composer. Keeps a web page open while it is on.", boardStyle: "Board style", boardStyleDesc: "Automatic is the black board on dark themes and the white one on light themes. The others stay the same on every theme.", boardStyle_auto: "Automatic", boardStyle_escolar: "School board", boardStyle_plano: "Blueprint", boardStyle_cuaderno: "Notebook", boardPace: "Chalk speed", boardPaceDesc: "At the far end the whole drawing appears at once.", boardNow: "at once", boardShow: "See it on the board", boardAgain: "Draw again", boardSize: "Change size", boardCommand: "Show the board", memes: "Memes from the internet", memesDesc: "Some reactions become a GIF that fits the moment, found on GIPHY, and you can ask for one: \"show me a meme\". Only a few words are sent to GIPHY, never the chat.", memeKey: "Your GIPHY key", memeKeyDesc: "Free at developers.giphy.com: Create an App, choose API. It is kept in your system's credential store.", memeKeyOn: "Saved in your system's credential store.", memeKeyForget: "Remove key", memeKeySaved: "GIPHY key saved", memeKeyBad: "GIPHY did not accept that key.", memeNone: "GIPHY did not answer. Try again in a while.", memeTry: "Try one", memeChance: "Chance of a meme", memeChanceDesc: "Of the agent's own reactions, how many are a meme. The rest are the animated emoji. One you ask for always comes.", meme_laugh: "Laughs", meme_laugh_d: "Jokes and everything that makes you laugh.", meme_drama: "Drama", meme_drama_d: "Annoyance, anger, \"I don't believe you\", panic and silly mistakes.", meme_win: "Wins", meme_win_d: "Launches, good news, applause and \"let's go\".", meme_close: "All good", meme_close_d: "\"Ok\", \"thanks\" and goodbyes.", reactTitle: "Reactions", reactDesc: "When there is nothing left to say, the agent may answer like a person: with one animated emoji. They are Noto Animated Emoji by Google (CC BY 4.0) and come with the plugin.", reactEmoji: "Chance with a plain \"ok\"", reactEmojiDesc: "\"Ok\", \"thanks\", \"done\". The rest of the time, a short sentence.", reactGif: "Chance when there is feeling", reactGifDesc: "Laughs, joy, anger, annoyance: the agent judges. On a phone it is a plain emoji.", boardKind: "Drawing", boardNoChat: "Open a chat first to see the drawing." };
     return String(en[key] || key).replace(/\{\{(\w+)\}\}/g, (_, k) => (vars && vars[k] !== undefined ? String(vars[k]) : ""));
   }
 
@@ -474,7 +477,7 @@ module.exports = plugin.defineWindow((ctx) => {
   }
   // Plain data only: the host refuses an assignment that makes a cycle.
   function newBlock(key, id, sid) {
-    return { uid: ++uids, rev: 0, key, id, sessionId: sid, code: "", stmts: null, vars: {}, initials: {}, editors: {}, fields: {}, localState: {}, answered: null, secrets: {}, sharedNames: {}, sharedDecls: {}, retired: {}, streaming: false, restored: false, edited: {} };
+    return { uid: ++uids, rev: 0, key, id, sessionId: sid, code: "", stmts: null, vars: {}, initials: {}, editors: {}, fields: {}, localState: {}, answered: null, secrets: {}, sharedNames: {}, sharedDecls: {}, retired: {}, streaming: false, restored: false, edited: {}, sending: false };
   }
   function pruneExcess(routedId) {
     if (blocks.size <= MAX_BLOCKS) return;
@@ -546,7 +549,9 @@ module.exports = plugin.defineWindow((ctx) => {
     const s = String(text || "").trim();
     if (!s || block.readOnly || !block.sessionId || !Server) return false;
     try {
-      await Server.RequestAsync("POST", "/api/session/" + encodeURIComponent(block.sessionId) + "/prompt", { text: s, metadata: { source: "betterui" } });
+      if (typeof Server.CanWrite === "function" && !Server.CanWrite()) return false;
+      const res = await Server.RequestAsync("POST", "/api/session/" + encodeURIComponent(block.sessionId) + "/prompt", { text: s, metadata: { source: "betterui" } });
+      if (res && (res.ok === false || (typeof res.status === "number" && res.status >= 400))) return false;
       return true;
     } catch (e) { warn("prompt", e); return false; }
   }
@@ -555,19 +560,22 @@ module.exports = plugin.defineWindow((ctx) => {
   // "multi" records the answer but does not lock, so the card can reply again. Either way
   // answered.undo is set so the footer shows the Change button (components paint it).
   function reply(block, prog, text, choice, mode) {
-    if (isLocked(block, prog)) return;
+    if (!block || block.sending || isLocked(block, prog)) return;
     const s = L.str(text).trim();
     if (!s) return;
     const prev = block.answered;
     let mine = { text: s.length > 140 ? s.slice(0, 137) + "…" : s, choice: choice !== undefined ? L.str(choice) : s, undo: true, mode: mode === "multi" ? "multi" : "once" };
     if (hasSecrets(block)) mine = maskAnswer(mine, prog.code);
+    block.sending = true;
     block.answered = mine;
     touch(block); queueSave(block);
     sendPrompt(block, s).then((ok) => {
-      if (ok) return;
+      block.sending = false;
+      if (ok) { announce(t("sentOk")); return; }
       if (block.answered === mine) block.answered = prev;
       touch(block); queueSave(block);
       try { if (Toast) Toast.Error(t("sendFailed")); } catch (e) { }
+      announce(t("sendFailed"), "assertive");
     });
   }
 
@@ -587,6 +595,7 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!s) return false;
     let done = false;
     try { if (System) { System.CopyText(s); done = true; } } catch (e) { }
+    if (done) announce(t("copied")); else announce(t("copyFailed"), "assertive");
     try {
       if (!Toast) return done;
       if (!done) Toast.Error(t("copyFailed"));

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.12.1 - 2026-12-26
+
+- **A reply the server refuses no longer looks sent.** The card goes back to unanswered and says so. A second press while a
+  reply is on its way is ignored, so cards that take several answers do not send one twice.
+- **Arabic, Hebrew and other right-to-left scripts are written from the right on the board**, stroke by stroke, also when
+  mixed with English or numbers. Thanks to Housseyn Belhadja (@elBatel).
+- **Very long tables stay fast.** A table draws 200 rows and then says how many more there are; a total row is kept, and
+  Copy CSV still copies them all.
+- **Screen readers** hear whether a reply was sent or a text copied, and stepper buttons, images, videos and unnamed chart
+  series have names in your language.
+
 ## 0.12.0 - 2026-12-26
 
 - **Emojis on the board.** An emoji can be the icon of anything (`card ship 🚀 lime: Launch`): the chalk goes back and forth and
