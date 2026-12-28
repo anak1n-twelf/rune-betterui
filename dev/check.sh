@@ -31,7 +31,7 @@ if (path.basename(exp["./gui-experimental"] || "") !== "plugin.toml") fail("pack
 if (!Array.isArray(pkg.files) || pkg.files.length === 0) fail("package.json has no files list");
 if (!pkg.dependencies || !pkg.dependencies["@opencode/plugin"]) fail("package.json has no @opencode/plugin dependency");
 NODE
-for suite in smoke.js behavior.js regression.js board.js memes.js reactions.js review.js server.mjs; do
+for suite in smoke.js behavior.js regression.js board.js memes.js reactions.js review.js server.mjs loose.mjs; do
   node "$plugin_dir/test/$suite"
 done
 echo "ok: BetterUI $ver"

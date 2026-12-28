@@ -23,6 +23,7 @@ const Board = require("./board");
 const Messages = require("./messages");
 const Reactions = require("./reactions");
 const Memes = require("./memes");
+const Loose = require("./loose");
 const { toMarkdown } = require("./markdown");
 
 const MAX_BLOCKS = 160;
@@ -49,7 +50,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Sessions = svc("Sessions");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.12.1", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.12.2", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   const blocks = new Map();
@@ -1369,9 +1370,11 @@ module.exports = plugin.defineWindow((ctx) => {
     // a system notice.
     const starts = row.kind === "user" || row.kind === "system" || row.kind === "shell";
     const quoted = row.kind === "synthetic"; // the host's own note, which may quote another chat
-    let programs = NONE;
+    let programs = NONE, said, loose = null;
+    if (row.kind === "user") { said = ""; if (row.text && row.text.length < Loose.SHORT) { try { said = Loose.asked(JSON.parse(row.text)); } catch (e) { warn("message", e); } } }
+    else if (row.kind === "assistant" && Loose.MAYBE.test(row.text)) { try { loose = Loose.loose(Board.textOf(JSON.parse(row.text))); } catch (e) { warn("message", e); } }
     if (!starts && !quoted && /betterui|<!--pizarra|```+[ \t]*ui/i.test(row.text)) { try { programs = programsIn(Board.textOf(JSON.parse(row.text))); } catch (e) { warn("message", e); } }
-    return { id: row.id, starts, notice: row.kind === "system", step: row.kind === "assistant", programs };
+    return { id: row.id, starts, notice: row.kind === "system", step: row.kind === "assistant", programs, said, loose };
   }
   // The newest page over what is known: the older messages stay when the two overlap.
   function takeNewest(log, res) {
@@ -1457,6 +1460,20 @@ module.exports = plugin.defineWindow((ctx) => {
     }
     const out = [];
     for (let i = at; i >= to; i--) for (const p of log.list[i].programs) out.push(p);
+    // A reaction without its fence, when its number is the one that the user's message before it was given.
+    const bare = log.list.slice(to, at + 1).find((e) => e.loose);
+    if (bare) {
+      const user = () => log.list.findIndex((e, i) => i > at && e.said !== undefined);
+      let u = user();
+      while (u < 0 && log.next) {
+        const older = readOlder(sid, log, log.next);
+        if (!older || older.status !== "ready") return out;
+        takeOlder(log, older);
+        u = user();
+      }
+      const words = u < 0 ? "" : log.list[u].said;
+      if (words && Loose.given(sid, words, log.list.slice(u).filter((e) => e.said === words).length, bare.loose.n)) out.push({ code: bare.loose.code, reaction: true });
+    }
     // Kept once nothing can add to it: an answer read before the turn ended may lack its last text.
     if (props.completed && newest.status === "ready" && (to > 0 || !(session && session.busy))) log.turns.set(turn, out);
     return out;
@@ -1480,6 +1497,7 @@ module.exports = plugin.defineWindow((ctx) => {
       if (sid) lastSessionId = String(sid);
       const cards = [], seen = {};
       for (const p of programsOf(sid, props)) {
+        if (p.reaction) { const r = reactions.bare(sid, p.code, "betterui.reaction." + props.messageId); if (r) cards.push(r); continue; }
         if (p.board) { const b = boardButton(sid, props.messageId, p.code, cards.length); if (b) cards.push(b); continue; }
         const prog = programFor(p.code);
         if (p.fence && claimed.has(keyFor(sid, prog))) continue;

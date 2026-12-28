@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.12.2 - 2026-12-27
+
+- **A reaction no longer stays as loose words only.** A small model may forget the block around it, and the chat showed
+  "🚀 excited robot dancing #89" and nothing else. The animation or the meme now comes under those words. The number must be
+  the one BetterUI gave to that very message, so an ordinary reply that ends in "#89" is left alone.
+- **The agent is told more plainly** that a reaction or a meme always goes in its block.
+
 ## 0.12.1 - 2026-12-26
 
 - **Cards with a forgotten bracket are drawn whole.** A model often leaves out the last `)` of a long list of options,

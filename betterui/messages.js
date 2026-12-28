@@ -2,6 +2,7 @@
 // Reads pages of a session's messages and keeps only the words a card or a drawing can be in. A message carries its
 // screenshots whole, and the host keeps every answer decoded in the plugin's 64 MB for as long as it runs: a few pages of
 // a chat full of pictures stopped the plugin. So each page is given back to the host as soon as its words are taken.
+const Loose = require("./loose");
 const WORDS = /betterui|<!--pizarra|```+[ \t]*ui/i;
 const MAX_PAGES = 120;
 
@@ -26,7 +27,10 @@ exports.reader = (Server, deps) => {
   function slim(row) {
     const id = row.id, kind = row.kind;
     let text = "";
-    if (WORDS.test(row.text)) {
+    // A short message of the user's: its words, by which a reaction without its fence is known (loose.js).
+    if (kind === "user") {
+      if (row.text.length < Loose.SHORT) { try { text = JSON.stringify({ type: kind, text: Loose.asked(JSON.parse(row.text)) }); } catch (e) { deps.warn("message", e); } }
+    } else if (WORDS.test(row.text) || (kind === "assistant" && Loose.MAYBE.test(row.text))) {
       try { text = JSON.stringify({ type: kind, content: [{ type: "text", text: deps.textOf(JSON.parse(withoutFiles(row.text))) }] }); } catch (e) { deps.warn("message", e); }
     }
     return { id, kind, text };

@@ -33,7 +33,7 @@ How is already drawn. Each time you react take the next one of its list, the fir
    To a message with some feeling in it: ${plan(draw(sid + "|gif", gif), "animated")}.
    To a plain acknowledgement: ${plan(draw(sid + "|emoji", emoji), "animated")}.
 
-animated = this block. First line, the one emoji that fits out of ${Object.keys(GIFS).join(" ")}; second line, a GIPHY search of two to four words in English for the feeling, the way people tag reaction GIFs, never for the subject, with no names or private details. Nothing outside the block:
+animated = this block, with its \`\`\` lines: without them the user sees loose words and no animation. First line, the one emoji that fits out of ${Object.keys(GIFS).join(" ")}; second line, a GIPHY search of two to four words in English for the feeling, the way people tag reaction GIFs, never for the subject, with no names or private details. Nothing outside the block:
 \`\`\`reaction
 😂
 cannot stop laughing
@@ -50,13 +50,13 @@ Be like a person in a chat. A reaction is only for a message that a person would
 The mark says how to react to a message with some feeling in it (feeling) and to a plain acknowledgement (plain):
 words = one short, natural sentence in the user's language.
 emoji = only the emoji that fits.
-block #n = only this block: the one emoji that fits out of ${Object.keys(GIFS).join(" ")}; then a GIPHY search of two to four words in English for the feeling, never for the subject, with no names or private details, ending in that #n:
+block #n = only this block, all four lines, whatever another note says about code fences: without its \`\`\` lines the user sees loose words and no animation. The one emoji that fits out of ${Object.keys(GIFS).join(" ")}; then a GIPHY search of two to four words in English for the feeling, never for the subject, with no names or private details, ending in that #n:
 \`\`\`reaction
 😂
 cannot stop laughing #n
 \`\`\`` + (memes ? "\n\n" + MEME : "");
 // Without this a request for a meme ends in an image generator or in ASCII art.
-const MEME = `The app can show real memes and GIFs from GIPHY. When the user asks for a meme or a GIF ("show me a meme", "mándame un gif"), don't generate an image, search the web or draw it with text: reply with only this block, where the second line is a GIPHY search of two to five words in English for what they asked, with no private details and never one already used in this chat:
+const MEME = `The app can show real memes and GIFs from GIPHY. When the user asks for a meme or a GIF ("show me a meme", "mándame un gif"), don't generate an image, search the web or draw it with text: reply with only this block, \`\`\` lines included, where the second line is a GIPHY search of two to five words in English for what they asked, with no private details and never one already used in this chat:
 \`\`\`meme
 😂
 tired cat debugging
@@ -161,8 +161,16 @@ exports.mount = (ctx, deps) => {
     const wanted = props.language === "meme", meme = deps.memes.pick("betterui.reaction", face, lines.slice(1).join(" ").trim(), wanted, props.sessionId);
     return meme === "wait" ? ui.box({ key: "betterui.reaction.wait", h: 56 }) : meme || picture("betterui.reaction", face);
   } };
+  // One whose fence the model forgot (loose.js). Its emoji is already in the chat as text, so only a picture is worth adding.
+  function bare(sid, code, key) {
+    changed.Version(); deps.memes.version();
+    const lines = code.split("\n"), face = faceOf(lines[0]);
+    if (!GIFS[face] || !isOn() || !deps.motion()) return null;
+    const meme = deps.memes.pick(key, face, lines[1].trim(), false, sid);
+    return meme === "wait" ? ui.box({ key: key + ".wait", h: 56 }) : meme || picture(key, face);
+  }
   return {
-    isOn, block,
+    isOn, block, bare,
     turn: (to) => set(on, to === true),
     emojiRow: () => row("emoji", emoji, emojis()), gifRow: () => row("gif", gif, gifs()),
     version: () => changed.Version() + ":" + state(),
