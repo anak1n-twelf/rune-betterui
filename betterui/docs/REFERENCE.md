@@ -63,7 +63,7 @@ New in 0.4.0, with the model's syntax (full details in `../skill/betterui/SKILL.
   `high-contrast`, `paper-sepia`, `bauhaus`, `rose-quartz`, `desert-sand`. A dark theme on a light host (or the reverse)
   falls back to the normal theme of the current mode.
 - Since 0.6.0 the user picks the style: one for dark and one for light mode on the BetterUI settings
-  page, from a select or a gallery of the 16 styles (17 since 0.7.2). A theme a card names still wins.
+  page, from a gallery of 17 styles (Settings › BetterUI › Cards). A theme a card names still wins.
 - `Sources([["Title", "https://…", "extract?"]])` (domain shown, tapping copies the URL),
   `Rich([["plain"], ["bold", "strong"], ["link", "https://…"]])`, `DiffCard("file.js", before, after)` (two `Code` blocks; the header copy icon copies a plain unified diff, each block copies its side),
   `Video("https://….mp4", "title?")`, `Carousel(["url", …], "title?")` (previous/next and dots).

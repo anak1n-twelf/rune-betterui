@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.13.0 - 2026-12-29
+
+- **Settings are short now.** The one long page has three tabs: Cards, Board and Reactions, with the memes in Reactions.
+  Searching for a setting opens its tab.
+- **One gallery instead of two.** Dark and Light choose which styles you see, with a sample card on top. The two lists that
+  repeated the gallery are gone; the styles you had chosen stay.
+
 ## 0.12.2 - 2026-12-27
 
 - **A reaction no longer stays as loose words only.** A small model may forget the block around it, and the chat showed

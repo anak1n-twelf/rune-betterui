@@ -50,7 +50,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Sessions = svc("Sessions");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.12.2", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.13.0", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   const blocks = new Map();
@@ -302,7 +302,7 @@ module.exports = plugin.defineWindow((ctx) => {
   function touch(block) { block.rev++; bump(); }
   function t(key, vars) {
     try { if (I18n) { const s = I18n.T(key, vars || {}); if (s && s !== key) return s; } } catch (e) { }
-    const en = { sent: "Sent: {{text}}", sentOk: "Reply sent", moreRows: "+{{n}} more", altSeries: "Series {{n}}", altImage: "Image", altVideo: "Video", altStepperDec: "Decrease", altStepperInc: "Increase", change: "Change", choose: "Choose…", total: "total", ofTotal: "{{done}} of {{total}}", building: "Building view…", copied: "Copied", sendFailed: "Couldn't send the reply", reset: "Reset", send: "Send", next: "Next", previous: "Previous", search: "Search…", noResults: "No results", noData: "No data", errRequired: "This field is required.", errEmail: "Enter a valid email.", errUrl: "Enter a valid URL.", errNumber: "Enter a valid number.", errHhmm: "Use the HH:MM format.", errMinLen: "At least {{n}} characters.", errMaxLen: "At most {{n}} characters.", errMin: "At least {{n}}.", errMax: "At most {{n}}.", styleDefault: "Apple (default)", styleDarkTitle: "Style in dark mode", styleDarkDesc: "Colors of BetterUI cards while the app is dark.", styleLightTitle: "Style in light mode", styleLightDesc: "Colors of BetterUI cards while the app is light.", styleGallery: "Styles", styleGalleryDesc: "Each style on its own background. Click one to use it in its mode.", stylePageDesc: "How BetterUI cards look in the chat", copy: "Copy", copyCsv: "Copy CSV", expand: "Expand", pin: "Pin", unpin: "Unpin", copyProgram: "Copy program", savedTitle: "Saved", savedPanelTitle: "BetterUI", savedDesc: "BetterUI cards you pinned, in any chat.", savedEmpty: "No saved cards yet. Pin one from its card.", savedUntitled: "Untitled card", pinned: "Pinned", unpinned: "Unpinned", delete: "Delete", deleted: "Deleted", open: "Open", close: "Close", importTitle: "Import program", importDesc: "Paste a BetterUI program (comment or ui fence) to preview and save it.", importSave: "Save", importInvalid: "That program doesn't look valid.", copyFailed: "Couldn't copy to the clipboard", unavailable: "Not available here", savedCommand: "Open saved cards", importCommand: "Import a BetterUI program", preview: "Preview", scrollHint: "Scroll for more", minPickOne: "Choose at least {{n}} option.", minPick: "Choose at least {{n}} options.", columnN: "Column {{n}}", changes: "Changes", before: "Before", after: "After", rowsCount: "{{shown}} of {{total}} rows", reviews: "{{n}} reviews", buy: "Buy", movePrev: "Move to the previous column", moveNext: "Move to the next column", noCards: "No cards", cardClosed: "Closed", cardClosedTip: "Locked after a new message. Still readable; you can expand, pin or copy it.", stylePreviewTitle: "Live preview", stylePreviewSample: "Sample card", stylePreviewSub: "How cards appear in your chat", copyCard: "Copy as text", partMissing: "A part of this card is missing.", cardMissing: "This card could not be read.", lineN: "Line {{n}}", askFix: "Ask to fix it", fixAsked: "Asked", fixPrompt: "Part of the card in your reply could not be read. Line {{n}}: {{text}} Send the whole card again, corrected.", fixPromptNoRoot: "The card in your reply could not be drawn: it has no root component. Send the whole card again, corrected.", savedFull: "{{n}} cards are saved, the most there can be. Delete one to save another.", boardFailed: "The board could not open. Try again.", chart: "Chart", trend: "Trend", tooBig: "This card is too large to draw.", boardTitle: "Board", boardDesc: "The agent draws its explanations in chalk, over the composer. Keeps a web page open while it is on.", boardStyle: "Board style", boardStyleDesc: "Automatic is the black board on dark themes and the white one on light themes. The others stay the same on every theme.", boardStyle_auto: "Automatic", boardStyle_escolar: "School board", boardStyle_plano: "Blueprint", boardStyle_cuaderno: "Notebook", boardPace: "Chalk speed", boardPaceDesc: "At the far end the whole drawing appears at once.", boardNow: "at once", boardShow: "See it on the board", boardAgain: "Draw again", boardSize: "Change size", boardCommand: "Show the board", memes: "Memes from the internet", memesDesc: "Some reactions become a GIF that fits the moment, found on GIPHY, and you can ask for one: \"show me a meme\". Only a few words are sent to GIPHY, never the chat.", memeKey: "Your GIPHY key", memeKeyDesc: "Free at developers.giphy.com: Create an App, choose API. It is kept in your system's credential store.", memeKeyOn: "Saved in your system's credential store.", memeKeyForget: "Remove key", memeKeySaved: "GIPHY key saved", memeKeyBad: "GIPHY did not accept that key.", memeNone: "GIPHY did not answer. Try again in a while.", memeTry: "Try one", memeChance: "Chance of a meme", memeChanceDesc: "Of the agent's own reactions, how many are a meme. The rest are the animated emoji. One you ask for always comes.", meme_laugh: "Laughs", meme_laugh_d: "Jokes and everything that makes you laugh.", meme_drama: "Drama", meme_drama_d: "Annoyance, anger, \"I don't believe you\", panic and silly mistakes.", meme_win: "Wins", meme_win_d: "Launches, good news, applause and \"let's go\".", meme_close: "All good", meme_close_d: "\"Ok\", \"thanks\" and goodbyes.", reactTitle: "Reactions", reactDesc: "When there is nothing left to say, the agent may answer like a person: with one animated emoji. They are Noto Animated Emoji by Google (CC BY 4.0) and come with the plugin.", reactEmoji: "Chance with a plain \"ok\"", reactEmojiDesc: "\"Ok\", \"thanks\", \"done\". The rest of the time, a short sentence.", reactGif: "Chance when there is feeling", reactGifDesc: "Laughs, joy, anger, annoyance: the agent judges. On a phone it is a plain emoji.", boardKind: "Drawing", boardNoChat: "Open a chat first to see the drawing." };
+    const en = { sent: "Sent: {{text}}", sentOk: "Reply sent", moreRows: "+{{n}} more", altSeries: "Series {{n}}", altImage: "Image", altVideo: "Video", altStepperDec: "Decrease", altStepperInc: "Increase", change: "Change", choose: "Choose…", total: "total", ofTotal: "{{done}} of {{total}}", building: "Building view…", copied: "Copied", sendFailed: "Couldn't send the reply", reset: "Reset", send: "Send", next: "Next", previous: "Previous", search: "Search…", noResults: "No results", noData: "No data", errRequired: "This field is required.", errEmail: "Enter a valid email.", errUrl: "Enter a valid URL.", errNumber: "Enter a valid number.", errHhmm: "Use the HH:MM format.", errMinLen: "At least {{n}} characters.", errMaxLen: "At most {{n}} characters.", errMin: "At least {{n}}.", errMax: "At most {{n}}.", styleDefault: "Apple (default)", styleDarkTitle: "Style in dark mode", styleDarkDesc: "Colors of BetterUI cards while the app is dark.", styleLightTitle: "Style in light mode", styleLightDesc: "Colors of BetterUI cards while the app is light.", tabCards: "Cards", modeDark: "Dark", modeLight: "Light", stylePageDesc: "Cards, board, reactions and memes in the chat", copy: "Copy", copyCsv: "Copy CSV", expand: "Expand", pin: "Pin", unpin: "Unpin", copyProgram: "Copy program", savedTitle: "Saved", savedPanelTitle: "BetterUI", savedDesc: "BetterUI cards you pinned, in any chat.", savedEmpty: "No saved cards yet. Pin one from its card.", savedUntitled: "Untitled card", pinned: "Pinned", unpinned: "Unpinned", delete: "Delete", deleted: "Deleted", open: "Open", close: "Close", importTitle: "Import program", importDesc: "Paste a BetterUI program (comment or ui fence) to preview and save it.", importSave: "Save", importInvalid: "That program doesn't look valid.", copyFailed: "Couldn't copy to the clipboard", unavailable: "Not available here", savedCommand: "Open saved cards", importCommand: "Import a BetterUI program", preview: "Preview", scrollHint: "Scroll for more", minPickOne: "Choose at least {{n}} option.", minPick: "Choose at least {{n}} options.", columnN: "Column {{n}}", changes: "Changes", before: "Before", after: "After", rowsCount: "{{shown}} of {{total}} rows", reviews: "{{n}} reviews", buy: "Buy", movePrev: "Move to the previous column", moveNext: "Move to the next column", noCards: "No cards", cardClosed: "Closed", cardClosedTip: "Locked after a new message. Still readable; you can expand, pin or copy it.", stylePreviewSample: "Sample card", stylePreviewSub: "How cards appear in your chat", copyCard: "Copy as text", partMissing: "A part of this card is missing.", cardMissing: "This card could not be read.", lineN: "Line {{n}}", askFix: "Ask to fix it", fixAsked: "Asked", fixPrompt: "Part of the card in your reply could not be read. Line {{n}}: {{text}} Send the whole card again, corrected.", fixPromptNoRoot: "The card in your reply could not be drawn: it has no root component. Send the whole card again, corrected.", savedFull: "{{n}} cards are saved, the most there can be. Delete one to save another.", boardFailed: "The board could not open. Try again.", chart: "Chart", trend: "Trend", tooBig: "This card is too large to draw.", boardTitle: "Board", boardDesc: "The agent draws its explanations in chalk, over the composer. Keeps a web page open while it is on.", boardStyle: "Board style", boardStyleDesc: "Automatic is the black board on dark themes and the white one on light themes. The others stay the same on every theme.", boardStyle_auto: "Automatic", boardStyle_escolar: "School board", boardStyle_plano: "Blueprint", boardStyle_cuaderno: "Notebook", boardPace: "Chalk speed", boardPaceDesc: "At the far end the whole drawing appears at once.", boardNow: "at once", boardShow: "See it on the board", boardAgain: "Draw again", boardSize: "Change size", boardCommand: "Show the board", memes: "Memes from the internet", memesDesc: "Some reactions become a GIF that fits the moment, found on GIPHY, and you can ask for one: \"show me a meme\". Only a few words are sent to GIPHY, never the chat.", memeKey: "Your GIPHY key", memeKeyDesc: "Free at developers.giphy.com: Create an App, choose API. It is kept in your system's credential store.", memeKeyOn: "Saved in your system's credential store.", memeKeyForget: "Remove key", memeKeySaved: "GIPHY key saved", memeKeyBad: "GIPHY did not accept that key.", memeNone: "GIPHY did not answer. Try again in a while.", memeTry: "Try one", memeChance: "Chance of a meme", memeChanceDesc: "Of the agent's own reactions, how many are a meme. The rest are the animated emoji. One you ask for always comes.", meme_laugh: "Laughs", meme_laugh_d: "Jokes and everything that makes you laugh.", meme_drama: "Drama", meme_drama_d: "Annoyance, anger, \"I don't believe you\", panic and silly mistakes.", meme_win: "Wins", meme_win_d: "Launches, good news, applause and \"let's go\".", meme_close: "All good", meme_close_d: "\"Ok\", \"thanks\" and goodbyes.", reactTitle: "Reactions", reactDesc: "When there is nothing left to say, the agent may answer like a person: with one animated emoji. They are Noto Animated Emoji by Google (CC BY 4.0) and come with the plugin.", reactEmoji: "Chance with a plain \"ok\"", reactEmojiDesc: "\"Ok\", \"thanks\", \"done\". The rest of the time, a short sentence.", reactGif: "Chance when there is feeling", reactGifDesc: "Laughs, joy, anger, annoyance: the agent judges. On a phone it is a plain emoji.", boardKind: "Drawing", boardNoChat: "Open a chat first to see the drawing." };
     return String(en[key] || key).replace(/\{\{(\w+)\}\}/g, (_, k) => (vars && vars[k] !== undefined ? String(vars[k]) : ""));
   }
 
@@ -1543,7 +1543,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const ink = dark ? "#f2f2f2" : "#1d1d1f";
     const dots = [th.primary].concat(th.series.slice(1, 5)).map((c, i) => ui.box({ key: "betterui.tile." + id + ".d" + i, w: 12, h: 12, radius: 6, fill: c }));
     return ui.frame({
-      key: "betterui.tile." + id, direction: "col", w: 176, gap: 10, pad: 12, radius: 12, fill: th.chartBg,
+      key: "betterui.tile." + id, direction: "col", grow: 1, w: 0, gap: 10, pad: 12, radius: 12, fill: th.chartBg,
       border: picked ? th.primary : (dark ? "#ffffff1f" : "#0000001a"), borderWidth: picked ? 2 : 1,
       role: "button", focusable: true, label: styleName(id), pressScale: 0.98,
       onPress: () => { try { if (store) store.Set(id); } catch (e) { warn("style", e); } },
@@ -1558,10 +1558,10 @@ module.exports = plugin.defineWindow((ctx) => {
   }
   function styleGallery(dark) {
     const current = globalStyle(dark);
-    return ui.col({ key: dark ? "betterui.gal.dark" : "betterui.gal.light", w: "full", gap: 8 }, [
-      ui.text(t(dark ? "styleDarkTitle" : "styleLightTitle"), { size: 13, weight: "medium", color: "text-strong" }),
-      ui.row({ key: dark ? "betterui.gal.dark.r" : "betterui.gal.light.r", gap: 10, wrap: true, w: "full" }, Palette.stylesFor(dark).map((id) => styleTile(id, dark, current))),
-    ]);
+    const key = dark ? "betterui.gal.dark" : "betterui.gal.light", tiles = Palette.stylesFor(dark).map((id) => styleTile(id, dark, current));
+    // Three to a row, as wide as the page; an empty place keeps the last row's tiles the same size.
+    while (tiles.length % 3) tiles.push(ui.frame({ key: key + ".e" + tiles.length, grow: 1, w: 0, pad: 12 }, []));
+    return ui.col({ key, w: "full", gap: 10 }, Array.from({ length: tiles.length / 3 }, (_, i) => ui.row({ key: key + "." + i, gap: 10, w: "full" }, tiles.slice(i * 3, i * 3 + 3))));
   }
   // Live mini-card preview in the Settings page so clicking a style tile gives immediate feedback.
   function styleLivePreview(dark) {
@@ -1598,31 +1598,55 @@ module.exports = plugin.defineWindow((ctx) => {
       ]),
     ]);
   }
+  // The page's tabs, and the one that each search entry opens.
+  const TAB_OF = { "betterui-style-dark": "cards", "betterui-style-light": "cards", "betterui-board": "board", "betterui-reactions": "reactions", "betterui-memes": "reactions" };
+  const pageMoved = ctx.CreateSignal();
+  let pageTab = "cards", pageDark = null, pageTarget;
+  const goTo = (tab, dark) => { pageTab = tab; pageDark = dark; pageMoved.Fire(); };
+  // The styles of one mode at a time; it starts with the mode the app is in.
+  const shownDark = () => (!styleLight ? true : !styleDark ? false : pageDark === null ? isDark() : pageDark);
+  const choice = (key, text, picked, onPress) => ui.button({ key, text, size: "small", variant: picked ? "primary" : "ghost", onPress });
+  function cardsTab() {
+    const dark = shownDark();
+    return [
+      ui.settingsList({}, [ui.settingsRow({ id: dark ? "betterui-style-dark" : "betterui-style-light", title: t(dark ? "styleDarkTitle" : "styleLightTitle"), description: t(dark ? "styleDarkDesc" : "styleLightDesc") },
+        styleDark && styleLight ? ui.row({ key: "betterui.mode", gap: 4, align: "center" }, [
+          choice("betterui.mode.dark", t("modeDark"), dark, () => goTo("cards", true)),
+          choice("betterui.mode.light", t("modeLight"), !dark, () => goTo("cards", false)),
+        ]) : null)]),
+      styleLivePreview(dark),
+      styleGallery(dark),
+    ];
+  }
+  const boardTab = () => [ui.settingsList({}, [
+    ui.settingsRow({ id: "betterui-board", title: t("boardTitle"), description: t("boardDesc") }, ui.switch({ key: "betterui.board.on", checked: board.isOn(), label: t("boardTitle"), onChange: (event) => board.turn(event.checked === true) })),
+    board.isOn() ? ui.settingsRow({ id: "betterui-board-style", title: t("boardStyle"), description: t("boardStyleDesc") }, board.styleSelect()) : null,
+    board.isOn() ? ui.settingsRow({ id: "betterui-board-pace", title: t("boardPace"), description: t("boardPaceDesc") }, board.paceRow()) : null,
+  ].filter(Boolean))];
+  const reactionsTab = () => [ui.settingsList({}, [
+    ui.settingsRow({ id: "betterui-reactions", title: t("reactTitle"), description: t("reactDesc") }, ui.switch({ key: "betterui.react.on", checked: reactions.isOn(), label: t("reactTitle"), onChange: (event) => reactions.turn(event.checked === true) })),
+    reactions.isOn() ? ui.settingsRow({ id: "betterui-react-emoji", title: t("reactEmoji"), description: t("reactEmojiDesc") }, reactions.emojiRow()) : null,
+    reactions.isOn() ? ui.settingsRow({ id: "betterui-react-gif", title: t("reactGif"), description: t("reactGifDesc") }, reactions.gifRow()) : null,
+    // A meme is one of the reactions, so its rows are here and only while those are on.
+    ...(reactions.isOn() ? memes.rows() : []),
+  ].filter(Boolean))];
   function renderStylePage() {
-    const dark = isDark();
-    return ui.col({ key: "betterui.page", w: "full", gap: 24 }, [
-      ui.settingsList({}, [
-        styleDark ? ui.settingsRow({ id: "betterui-style-dark", title: t("styleDarkTitle"), description: t("styleDarkDesc") }, styleSelect(true)) : null,
-        styleLight ? ui.settingsRow({ id: "betterui-style-light", title: t("styleLightTitle"), description: t("styleLightDesc") }, styleSelect(false)) : null,
-        board.able() ? ui.settingsRow({ id: "betterui-board", title: t("boardTitle"), description: t("boardDesc") }, ui.switch({ key: "betterui.board.on", checked: board.isOn(), label: t("boardTitle"), onChange: (event) => board.turn(event.checked === true) })) : null,
-        board.isOn() ? ui.settingsRow({ id: "betterui-board-style", title: t("boardStyle"), description: t("boardStyleDesc") }, board.styleSelect()) : null,
-        board.isOn() ? ui.settingsRow({ id: "betterui-board-pace", title: t("boardPace"), description: t("boardPaceDesc") }, board.paceRow()) : null,
-        ui.settingsRow({ id: "betterui-reactions", title: t("reactTitle"), description: t("reactDesc") }, ui.switch({ key: "betterui.react.on", checked: reactions.isOn(), label: t("reactTitle"), onChange: (event) => reactions.turn(event.checked === true) })),
-        reactions.isOn() ? ui.settingsRow({ id: "betterui-react-emoji", title: t("reactEmoji"), description: t("reactEmojiDesc") }, reactions.emojiRow()) : null,
-        reactions.isOn() ? ui.settingsRow({ id: "betterui-react-gif", title: t("reactGif"), description: t("reactGifDesc") }, reactions.gifRow()) : null,
-        ...(reactions.isOn() ? memes.rows() : []),
-      ].filter(Boolean)),
-      ui.col({ key: "betterui.prev.wrap", w: "full", gap: 8 }, [
-        ui.text(t("stylePreviewTitle"), { size: 13, weight: "medium", color: "text-strong" }),
-        styleLivePreview(dark),
-      ]),
-      ui.col({ key: "betterui.gallery", w: "full", gap: 16 }, [
-        ui.text(t("styleGallery"), { size: 14, weight: "medium", color: "text-strong" }),
-        ui.text(t("styleGalleryDesc"), { size: 12, color: "text-weak", wrap: true }),
-        styleGallery(dark),
-        styleGallery(!dark),
-      ]),
+    const tabs = [["cards", t("tabCards"), cardsTab], ["board", t("boardTitle"), boardTab], ["reactions", t("reactTitle"), reactionsTab]].filter((x) => x[0] !== "board" || board.able());
+    const open = tabs.find((x) => x[0] === pageTab) || tabs[0];
+    return ui.col({ key: "betterui.page", w: "full", gap: 14 }, [
+      ui.row({ key: "betterui.tabs", gap: 4, wrap: true, w: "full" }, tabs.map((x) => choice("betterui.tab." + x[0], x[1], x === open, () => goTo(x[0], pageDark)))),
+      // A key of its own: the rows of one tab never turn into those of another.
+      ui.col({ key: "betterui.body." + open[0], w: "full", gap: 14 }, open[2]()),
     ]);
+  }
+  function settingsPage(view, props) {
+    // `target` is the entry search is revealing: its tab opens once, and the user can leave it.
+    const target = props && props.target;
+    if (target !== pageTarget) {
+      pageTarget = target;
+      if (TAB_OF[target]) { pageTab = TAB_OF[target]; if (pageTab === "cards") pageDark = target === "betterui-style-dark"; }
+    }
+    return memo(view, "betterui.page", [pageMoved.Version(), pageTab, pageDark, look(), board.version(), reactions.version(), memes.pageVersion()].join("|"), renderStylePage);
   }
   if (styleDark || styleLight) {
     try {
@@ -1634,8 +1658,9 @@ module.exports = plugin.defineWindow((ctx) => {
             { id: "betterui-style-light", title: t("styleLightTitle"), keywords: "betterui style theme colors light estilo tema" },
             { id: "betterui-board", title: t("boardTitle"), keywords: "betterui board chalk drawing speed style blueprint notebook pizarra tiza dibujo velocidad estilo plano cuaderno escolar" },
             { id: "betterui-reactions", title: t("reactTitle"), keywords: "betterui reactions emoji gif animation chance reacciones probabilidad" },
+            { id: "betterui-memes", title: t("memes"), keywords: "betterui memes gif giphy key clave" },
           ],
-          render: (view) => memo(view, "betterui.page", look() + "|" + board.version() + "|" + reactions.version() + "|" + memes.pageVersion(), renderStylePage),
+          render: settingsPage,
         });
       } else if (typeof ctx.AddSetting === "function") {
         ctx.AddSetting({ id: "betterui-style-dark", title: t("styleDarkTitle"), description: t("styleDarkDesc"), render: () => (styleDark ? styleSelect(true) : null) });

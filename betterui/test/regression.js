@@ -91,7 +91,7 @@ const items = (list) => list.map((m) => ({ id: m.id, kind: m.type, text: JSON.st
     const moves = (name, change) => { const n = vb.builds; change(); drawB(); ok(vb.builds === n + 1, "B5: a card follows " + name, String(vb.builds - n)); drawB(); ok(vb.builds === n + 1, "B5: once, " + name); };
     moves("the theme", () => s.themeChanged.Fire());
     moves("the language", () => { s.host.locale = "es"; });
-    moves("the chosen style", () => { const sel = [...walk(s.reg.pages[0].render(null, {}))].find((n) => n.__node === "select"); propsOf(sel).onChange({ value: "nordic-frost" }); });
+    moves("the chosen style", () => { const tile = [...walk(s.reg.pages[0].render(null, {}))].find((n) => propsOf(n).key === "betterui.tile.nordic-frost"); propsOf(tile).onPress(); });
     moves("an image that fails", () => { s.host.images["https://e.com/a.png"] = "failed"; });
     const n = vb.builds; await press(drawB(), "Pin"); ok(!!button(drawB(), "Unpin") && vb.builds === n + 1, "B5: a card follows its pin");
     block(s, 'root = Card("C", [Button("Up", set(@all, 7))])'); await press(block(s, 'root = Card("C", [Button("Up", set(@all, 7))])'), "Up");

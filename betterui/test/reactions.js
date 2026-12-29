@@ -27,6 +27,9 @@ ok(!/jaja|lol|joke|celebrat/i.test(note("a", 10, 40)) && /You decide/.test(note(
   const gif = (node) => all(node, "image").map((p) => p.src).join();
   ok(reply("😂😂") === null, "off draws nothing");
   const page = () => h.reg.pages[0].render(newView());
+  const tab = (id) => all(page(), "button").find((p) => p.key === "betterui.tab." + id).onPress();
+  tab("reactions");
+  ok(all(page(), "switch").length === 1 && all(page(), "switch")[0].key === "betterui.react.on", "with reactions off the tab offers nothing else, memes included");
   ok(all(page(), "slider").length === 0, "off shows no sliders");
   const sw = () => all(page(), "switch").find((p) => p.key === "betterui.react.on");
   ok(sw() && sw().checked === false, "off by default");
