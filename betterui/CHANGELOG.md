@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.13.1 - 2026-12-29
+
+- **Wide tables show that there is more to the side.** With more than four columns, the right edge fades out like the
+  tables of OpenCode's own replies, and the last column always ends before the fade.
+- **Columns fit what they hold.** Numbers take less room and leave it to the words, so fewer tables need scrolling, and a
+  number is never split over two lines.
+- **A missing number no longer turns its column into text.** "—", "n/a" or "tbd" among numbers keep the column aligned to
+  the right, and sorting a table by that column leaves them last.
+
 ## 0.13.0 - 2026-12-29
 
 - **Settings are short now.** The one long page has three tabs: Cards, Board and Reactions, with the memes in Reactions.

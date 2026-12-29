@@ -3,7 +3,7 @@
 
 const L = require("./lang");
 const charts = require("./charts");
-const { P, THEMES, withTheme } = require("./palette");
+const { P, THEMES, withTheme, alpha } = require("./palette");
 const { isTable, str, num, listOf, unbind, bindingOf } = L;
 
 // ---------------------------------------------------------------- styles (frozen once)
@@ -1284,11 +1284,23 @@ function create(h) {
     return id ? image({ key: path, image: id, w: 120, h: 36, fit: "contain", label: saidTrend(vals) }) : null;
   };
 
-  // Table shell: one opaque surface, so a table reads the same over any wallpaper. A table with few columns fills the card (no scroll container, so rows stretch to the
-  // full width); only a wide table (more than 4 columns) gets the horizontal scroll frame.
+  // Table shell: one opaque surface, so a table reads the same over any wallpaper. Narrow tables fill
+  // the card (no scroll container); wide tables scroll behind a 24 pt soft trailing fade, matching the
+  // Desktop Markdown table treatment in opencode v2.7.0 (PR #76767, TableFade::Pt24).
+  const TABLE_FADE = 24;
+  // A row's side padding. In a wide table the last column ends before the fade, which never covers it.
+  function rowPad(ncols) {
+    if (inPane) return { px: 2 };
+    return ncols > 4 ? { pl: 14, pr: TABLE_FADE + 2 } : { px: 14 };
+  }
   function tableShell(path, table, ncols) {
-    if (ncols > 4) return ui.frame(shell({ key: path, w: "full", radius: 12, border: P.line, fill: P.panel, scrollX: true }), [table]);
-    return ui.frame(shell({ key: path, w: "full", radius: 12, border: P.line, fill: P.panel, clip: 12 }), [table]);
+    if (ncols <= 4) return ui.frame(shell({ key: path, w: "full", radius: 12, border: P.line, fill: P.panel, clip: 12 }), [table]);
+    const scroll = ui.frame(shell({ key: path + ".scroll", w: "full", scrollX: true }), [table]);
+    if (inPane) return ui.frame(shell({ key: path, w: "full" }), [scroll]);
+    // The fade is pinned to the card viewport, not the scrolling content; angle 90 is left-to-right.
+    const fade = ui.frame({ key: path + ".fade", w: TABLE_FADE, pin: { right: 0, top: 0, bottom: 0 },
+      gradient: [alpha(P.panel, 0), alpha(P.panel, 1)], angle: 90, raise: true }, []);
+    return ui.frame({ key: path, w: "full", radius: 12, border: P.line, fill: P.panel, clip: 12, direction: "box" }, [scroll, fade]);
   }
   // "$0,11" / "1.240,50" / "12%" -> number, or null when the cell is not numeric.
   function cellNumber(v) {
@@ -1304,6 +1316,18 @@ function create(h) {
     const x = parseFloat(n) * ({ K: 1e3, M: 1e6, B: 1e9 }[txt.slice(-1)] || 1);
     return isFinite(x) ? (neg ? -x : x) : null;
   }
+  // Placeholders are excluded from the numeric denominator, as in the host's table_fmt.rs (PR #76767).
+  const TABLE_PLACEHOLDER = /^(?:—|–|n\/a|na|not run|skipped|tbd|never|none|\s*)$/i;
+  function numericColumn(rows, c) {
+    let seen = false;
+    for (let i = 1; i < rows.length; i++) {
+      const v = rows[i] && rows[i][c];
+      if (v === undefined || v === null || TABLE_PLACEHOLDER.test(str(unbind(v)).trim())) continue;
+      if (cellNumber(v) === null) return false;
+      seen = true;
+    }
+    return seen;
+  }
   // Table(columns, rows, {striped, compact, caption, total, highlight}?). highlight: "min" | "max" (best
   // value per column) or "rowmin" | "rowmax" (best value per row, e.g. the cheapest provider).
   C.Table = (a, path) => {
@@ -1318,7 +1342,7 @@ function create(h) {
     if (!rows.length) return null;
     const ncols = Math.max(...rows.map((r) => r.length));
     const numericCol = [];
-    for (let c = 0; c < ncols; c++) numericCol[c] = rows.slice(1).length > 0 && rows.slice(1).every((r) => r[c] === undefined || r[c] === null || /^[\s$€£+\-−]*[\d.,]+\s*(%|[KMB]|ms|s|x)?$/.test(str(unbind(r[c]))));
+    for (let c = 0; c < ncols; c++) numericCol[c] = numericColumn(rows, c);
     const striped = opts.striped === true, compact = opts.compact === true, total = opts.total === true;
     const hl = ["min", "max", "rowmin", "rowmax"].includes(String(opts.highlight || "").toLowerCase()) ? String(opts.highlight).toLowerCase() : "";
     // Best cell per column / per row (numeric cells only; the first column is the label).
@@ -1341,10 +1365,14 @@ function create(h) {
       const totalRow = total && rows.length > 2 ? rows[rows.length - 1] : null;
       shownRows = [rows[0]].concat(rows.slice(1, 1 + MAX_TABLE_ROWS), totalRow ? [totalRow] : []);
     }
-    const colMinW = ncols > 4 ? 120 : 72;
-    const minW = ncols > 4 ? ncols * colMinW + 28 + (ncols - 1) * 12 : undefined;
-    // First column takes the extra room (labels); numeric columns stay compact so the table reads evenly.
-    const growOf = (c) => c === 0 ? 2 : numericCol[c] ? 1 : 1.5;
+    // Content-aware column sizing (the host's Optimal solver, PR #76767): compact numeric columns,
+    // wider label/prose columns, and a wide table scrolls only when its real minimums exceed the card.
+    const cellGap = 12;
+    const colMin = (c) => c === 0 ? 96 : numericCol[c] ? 68 : ncols > 4 ? 112 : 84;
+    const minW = ncols > 4
+      ? Array.from({ length: ncols }, (_, c) => colMin(c)).reduce((s, x) => s + x, 0) + 14 + TABLE_FADE + 2 + (ncols - 1) * cellGap
+      : undefined;
+    const growOf = (c) => c === 0 ? 2 : numericCol[c] ? 0.7 : 1.4;
     const py = compact ? 6 : 10;
     const body = shownRows.map((r, ri) => {
       const cells = [];
@@ -1353,13 +1381,18 @@ function create(h) {
         const v = unbind(r[c]);
         const cellKey = path + ".c" + ri + "." + c;
         const isBest = best.has(ri + "." + c);
+        const atomic = numericCol[c] && ri > 0;
+        const ink = isBest ? P.primaryInk : (c === 0 || isTotal) ? "text-strong" : "text-base";
+        const weight = (c === 0 || isBest || isTotal) ? "semibold" : "regular";
         const cell = isTable(v) && v.comp ? comp(v, cellKey + ".c") : text(v, ri === 0
           ? { size: 11.5, weight: "medium", color: "text-weak", wrap: true, shrink: true }
-          : { size: compact ? 12.5 : 13, color: isBest ? P.primaryInk : (c === 0 || isTotal) ? "text-strong" : "text-base", weight: (c === 0 || isBest || isTotal) ? "semibold" : "regular", tabular: numericCol[c], wrap: true, shrink: true },
-          { key: cellKey + ".t", textAlign: numericCol[c] ? "end" : "start", w: "full", wrap: true, shrink: true, selectable: ri > 0 });
-        cells.push(ui.row({ key: cellKey, grow: growOf(c), w: 0, minW: colMinW, shrink: true, justify: numericCol[c] ? "end" : "start", align: "center" }, [cell]));
+          : atomic
+            ? { size: compact ? 12.5 : 13, color: ink, weight, tabular: true, noWrap: true, shrink: true }
+            : { size: compact ? 12.5 : 13, color: ink, weight, wrap: true, shrink: true },
+          { key: cellKey + ".t", textAlign: numericCol[c] ? "end" : "start", w: "full", ...(atomic ? { noWrap: true } : { wrap: true }), shrink: true, selectable: ri > 0 });
+        cells.push(ui.row({ key: cellKey, grow: growOf(c), w: 0, minW: colMin(c), shrink: true, justify: numericCol[c] ? "end" : "start", align: "center" }, [cell]));
       }
-      const fr = { key: path + ".r" + ri, direction: "row", w: "full", px: inPane ? 2 : 14, py: ri === 0 ? (compact ? 6 : 9) : py, gap: 12, align: "center" };
+      const fr = { key: path + ".r" + ri, direction: "row", w: "full", ...rowPad(ncols), py: ri === 0 ? (compact ? 6 : 9) : py, gap: 12, align: "center" };
       if (ri === 0) { fr.borderSides = [0, 0, 1, 0]; fr.border = P.lineStrong; }
       else {
         fr.borderSides = [ri > 1 ? 1 : 0, 0, 0, 0]; fr.border = P.line; fr.hover = P.hover;
@@ -1368,7 +1401,7 @@ function create(h) {
       }
       return ui.frame(fr, cells);
     });
-    if (hiddenRows > 0) body.push(ui.frame({ key: path + ".more", direction: "row", w: "full", px: inPane ? 2 : 14, py, gap: 12, align: "center", borderSides: [1, 0, 0, 0], border: P.line }, [text(t("moreRows", { n: hiddenRows }), S.muted, { key: path + ".more.t" })]));
+    if (hiddenRows > 0) body.push(ui.frame({ key: path + ".more", direction: "row", w: "full", ...rowPad(ncols), py, gap: 12, align: "center", borderSides: [1, 0, 0, 0], border: P.line }, [text(t("moreRows", { n: hiddenRows }), S.muted, { key: path + ".more.t" })]));
     const table = ui.frame({ key: path + ".t", w: "full", minW, direction: "col" }, body);
     const box = tableShell(path + (opts.caption ? ".box" : ""), table, ncols);
     if (!opts.caption) return box;
@@ -2286,19 +2319,21 @@ function create(h) {
     const sortDir = h.local(path, "sortDir") === -1 ? -1 : 1;
     const numericCol = [];
     for (let c = 0; c < ncols; c++) {
-      numericCol[c] = dataRows.length > 0 && dataRows.every((r) => {
-        const t = w5CellText(r[c]);
-        return t === "" || /^[\s$€£+\-−]*[\d.,]+\s*(%|[KMB]|ms|s|x)?$/.test(t);
-      });
+      numericCol[c] = numericColumn([head].concat(dataRows), c);
     }
     const colMinW = ncols > 4 ? 120 : 72;
-    const minW = ncols * colMinW + 24 + Math.max(0, ncols - 1) * 12;
+    const minW = ncols * colMinW + 14 + TABLE_FADE + 2 + Math.max(0, ncols - 1) * 12;
     const needle = w5Fold(q.trim());
     let view = dataRows.map((r, idx) => ({ r, idx })).filter((o) => !needle || o.r.some((c) => w5Fold(w5CellText(c)).indexOf(needle) >= 0));
     if (canSort && sortCol >= 0 && sortCol < ncols) {
       view = view.slice().sort((x, y) => {
         let c = 0;
-        if (numericCol[sortCol]) c = num(w5CellText(x.r[sortCol])) - num(w5CellText(y.r[sortCol]));
+        if (numericCol[sortCol]) {
+          // A missing number goes last, whichever way the column is sorted.
+          const xn = cellNumber(x.r[sortCol]), yn = cellNumber(y.r[sortCol]);
+          if (xn === null || yn === null) return xn === yn ? x.idx - y.idx : xn === null ? 1 : -1;
+          c = xn - yn;
+        }
         else {
           const xs = w5Fold(w5CellText(x.r[sortCol])), ys = w5Fold(w5CellText(y.r[sortCol]));
           c = xs < ys ? -1 : xs > ys ? 1 : 0;
@@ -2359,7 +2394,7 @@ function create(h) {
       }
       return ui.row(cellProps, [txt]);
     });
-    const body = [ui.frame({ key: path + ".r0", direction: "row", w: "full", px: inPane ? 2 : 14, py: 9, gap: 12, align: "center", borderSides: [0, 0, 1, 0], border: P.lineStrong }, headCells)];
+    const body = [ui.frame({ key: path + ".r0", direction: "row", w: "full", ...rowPad(ncols), py: 9, gap: 12, align: "center", borderSides: [0, 0, 1, 0], border: P.lineStrong }, headCells)];
     pageRows.forEach((o, ri) => {
       const cells = [];
       for (let c = 0; c < ncols; c++) {
@@ -2371,9 +2406,9 @@ function create(h) {
             { key: cellKey + ".t", textAlign: numericCol[c] ? "end" : "start", w: "full", wrap: true, shrink: true, selectable: true });
         cells.push(ui.row({ key: cellKey, grow: 1, w: 0, minW: colMinW, shrink: true, justify: numericCol[c] ? "end" : "start", align: "center" }, [cell]));
       }
-      body.push(ui.frame({ key: path + ".r" + (ri + 1), direction: "row", w: "full", px: inPane ? 2 : 14, py: 10, gap: 12, align: "center", borderSides: [ri > 0 ? 1 : 0, 0, 0, 0], border: P.line, hover: P.hover }, cells));
+      body.push(ui.frame({ key: path + ".r" + (ri + 1), direction: "row", w: "full", ...rowPad(ncols), py: 10, gap: 12, align: "center", borderSides: [ri > 0 ? 1 : 0, 0, 0, 0], border: P.line, hover: P.hover }, cells));
     });
-    if (hiddenPageRows > 0) body.push(ui.frame({ key: path + ".more", direction: "row", w: "full", px: inPane ? 2 : 14, py: 10, gap: 12, align: "center", borderSides: [1, 0, 0, 0], border: P.line }, [text(t("moreRows", { n: hiddenPageRows }), S.muted, { key: path + ".more.t" })]));
+    if (hiddenPageRows > 0) body.push(ui.frame({ key: path + ".more", direction: "row", w: "full", ...rowPad(ncols), py: 10, gap: 12, align: "center", borderSides: [1, 0, 0, 0], border: P.line }, [text(t("moreRows", { n: hiddenPageRows }), S.muted, { key: path + ".more.t" })]));
     if (!pageRows.length) body.push(ui.frame({ key: path + ".empty", direction: "row", w: "full", px: 12, py: 14, borderSides: [1, 0, 0, 0], border: P.line }, [text(needle ? t("noResults") : t("noData"), S.muted, { key: path + ".empty.t" })]));
     const table = ui.frame({ key: path + ".tbl", w: "full", minW: ncols > 4 ? minW : undefined, direction: "col" }, body);
     kids.push(tableShell(path + ".box", table, ncols));

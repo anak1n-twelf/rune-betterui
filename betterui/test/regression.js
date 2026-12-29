@@ -425,6 +425,31 @@ const items = (list) => list.map((m) => ({ id: m.id, kind: m.type, text: JSON.st
     const { withoutFiles } = require("../messages"), quoted = JSON.stringify({ a: 'say "data:' + "x".repeat(3000) + '" now', b: shot, c: 1 });
     const slim = JSON.parse(withoutFiles(quoted)); ok(slim.b === "" && slim.c === 1 && slim.a.length > 3000, "B14: only real files are cut");
   });
+  await test("B15 wide tables", async () => {
+    const s = loadPlugin();
+    const head = '["Plan", "A", "B", "C", "D", "Note"]', rows = '[["x", 1, "—", 3, 4, "long words"], ["y", "2", 5, "n/a", "$6", "more"]]';
+    const nodes = (code) => [...walk(block(s, code))].map((n) => ({ p: propsOf(n), n }));
+    const key = (list, end) => list.filter((x) => String(x.p.key || "").endsWith(end));
+    for (const [name, code] of [["Table", 'root = Card("W", [t])\nt = Table(' + head + ', ' + rows + ')'], ["DataTable", 'root = Card("W2", [t])\nt = DataTable(' + head + ', ' + rows + ')']]) {
+      const list = nodes(code), fade = key(list, ".fade")[0];
+      ok(fade && fade.p.w === 24, "B15: " + name + " has a fade");
+      const padded = list.filter((x) => /\.r\d+$/.test(String(x.p.key)) && x.p.direction === "row");
+      ok(padded.length === 3 && padded.every((x) => x.p.pr > fade.p.w), "B15: " + name + ": the last column ends before the fade", JSON.stringify(padded.map((x) => x.p.pr)));
+    }
+    const cell = (list, k) => key(list, ".c1." + k + ".t")[0].p;
+    const wide = nodes('root = Card("W", [t])\nt = Table(' + head + ', ' + rows + ')');
+    ok(cell(wide, 2).textAlign === "end" && cell(wide, 3).textAlign === "end", "B15: a column with a dash for a missing number is still one of numbers");
+    ok(cell(wide, 1).noWrap === true && cell(wide, 5).noWrap !== true && cell(wide, 5).textAlign === "start", "B15: a number stays on one line, words do not");
+    const small = nodes('root = Card("S", [t])\nt = Table(["A", "B"], [["x", "—"], ["y", "none"]])');
+    ok(key(small, ".fade").length === 0, "B15: a narrow table has no fade");
+    ok(cell(small, 1).textAlign === "start", "B15: a column of dashes only is not one of numbers");
+    const data = (more) => nodes('root = Card("DT", [t])\nt = DataTable(["Plan", "N"], [["a", "—"], ["b", "$1,240.50"], ["c", 9]], {sort: true})');
+    const order = (list) => list.filter((x) => /\.c\d+\.0_\d+\.t$/.test(String(x.p.key))).map((x) => textOf(x.n).trim()).join("");
+    const sort = () => data().find((x) => String(x.p.key || "").endsWith(".hc1")).p.onPress({});
+    ok(data().find((x) => /\.c0\.1_0\.t$/.test(String(x.p.key))).p.textAlign === "end", "B15: DataTable too reads a dash as a missing number");
+    sort(); const up = order(data()); sort(); const down = order(data());
+    ok(up === "cba" && down === "bca", "B15: sorting keeps the missing numbers last both ways", up + " " + down);
+  });
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 })();
