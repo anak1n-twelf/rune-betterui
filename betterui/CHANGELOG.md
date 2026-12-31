@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.14.0 - 2026-12-30
+
+- **Bots can put BetterUI cards on their dashboard.** With both plugins on, a bot may use a BetterUI program as a card there.
+  Its buttons and choices answer to the bot that made it. Text fields and videos stay in the chat. On its own, BetterUI
+  looks and works as before.
+
 ## 0.13.1 - 2026-12-29
 
 - **Wide tables show that there is more to the side.** With more than four columns, the right edge fades out like the

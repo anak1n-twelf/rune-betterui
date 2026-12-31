@@ -24,6 +24,7 @@ const Messages = require("./messages");
 const Reactions = require("./reactions");
 const Memes = require("./memes");
 const Loose = require("./loose");
+const createCards = require("./cards");
 const { toMarkdown } = require("./markdown");
 
 const MAX_BLOCKS = 160;
@@ -50,7 +51,7 @@ module.exports = plugin.defineWindow((ctx) => {
   const Sessions = svc("Sessions");
 
   // Tells other plugins that BetterUI cards render in this window.
-  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.13.1", comment: "betterui", footer: true }); } catch (e) { }
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui", { version: "0.14.0", comment: "betterui", footer: true }); } catch (e) { }
 
   const changed = ctx.CreateSignal();
   const blocks = new Map();
@@ -564,6 +565,7 @@ module.exports = plugin.defineWindow((ctx) => {
     if (!block || block.sending || isLocked(block, prog)) return;
     const s = L.str(text).trim();
     if (!s) return;
+    if (cards && cards.said(block, s)) return; // another plugin shows this card and gets the answer
     const prev = block.answered;
     let mine = { text: s.length > 140 ? s.slice(0, 137) + "…" : s, choice: choice !== undefined ? L.str(choice) : s, undo: true, mode: mode === "multi" ? "multi" : "once" };
     if (hasSecrets(block)) mine = maskAnswer(mine, prog.code);
@@ -692,6 +694,7 @@ module.exports = plugin.defineWindow((ctx) => {
   // programs with the same card id share one block). Kept beside the block, never on it.
   // It also keeps what its last build drew that changes by itself (`live`), for cardVersion.
   const renderers = new Map();
+  let cards = null; // cards another plugin shows (cards.js), set once everything below exists
   // Saved/preview blocks are bounded by their own caches: their renderers go with the block.
   function releaseRenderer(r) {
     const hs = r && r.videoHandles;
@@ -755,6 +758,8 @@ module.exports = plugin.defineWindow((ctx) => {
           else if (action === "volume" && typeof Video.SetVolume === "function") Video.SetVolume(handle, Number(value) || 0);
         } catch (e) { warn("video " + action, e); }
       };
+      const other = cards && cards.parts(block);
+      if (other) Object.assign(bh, other);
       r.R = Components.create(bh);
       r.h = bh;
     }
@@ -812,6 +817,20 @@ module.exports = plugin.defineWindow((ctx) => {
     if (r.liveNow === null) r.liveNow = liveVersion(r.live);
     return node;
   }
+
+  // The same catalog for another plugin's page: see cards.js.
+  cards = createCards({
+    ui, changed, look, programFor, warn, drop: dropRenderers,
+    newCard: (key, code) => transientBlock(code, null, key, {}, false, null),
+    render: (block, prog) => {
+      useStyleOf(null, null);
+      const r = rendererFor(block, prog, true);
+      let root = rootOf(L.evaluateProgram(prog.stmts, block, sharedApiFor(block)).env);
+      if (root && root.comp !== "Surface" && root.comp !== "Card") root = { comp: "Surface", args: [[root]] };
+      return root ? r.R.draw(root, "g") : null;
+    },
+  });
+  try { const Contracts = svc("Contracts"); if (Contracts) Contracts.Provide("betterui.cards", cards.contract); } catch (e) { warn("cards", e); }
 
   // Shown while the fence streams and nothing renders yet: the card's outline with a shimmer.
   function skeleton() {

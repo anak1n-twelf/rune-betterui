@@ -72,7 +72,7 @@ function loadPlugin(opts) {
   const reg = { blocks: [], slots: [], actions: [], settings: [], pills: [], pages: [], panels: [], dialogs: [], commands: [], menuItems: [] };
   const prompts = [];
   const pendingPrompts = [];
-  const announcements = [];
+  const announcements = [], provided = {};
   const copies = [];
   const clipboardCopies = [];
   const toasts = [];
@@ -140,7 +140,7 @@ function loadPlugin(opts) {
       Announce: (message, politeness) => { announcements.push({ message: String(message), politeness: politeness || "polite" }); },
       LocaleChanged: localeChanged,
     },
-    Console: { Log() {}, Warn: (m) => { pluginWarns.push(String(m)); calls.warns.push(String(m)); } }, Contracts: { Provide() {} },
+    Console: { Log() {}, Warn: (m) => { pluginWarns.push(String(m)); calls.warns.push(String(m)); } }, Contracts: { Provide: (name, value) => { provided[name] = value; } },
   };
   const ctx = {
     GetService: (n) => services[n] || null,
@@ -159,7 +159,7 @@ function loadPlugin(opts) {
       await tick(); await tick();
     }
   };
-  return { reg, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit, resolvePrompts, calls, host, redraws, connected, themeChanged, localeChanged, events, routedChanged, announcements, contract };
+  return { reg, provided, prompts, store, named, copies, clipboardCopies, toasts, openedDialogs, openedPanels, submit, resolvePrompts, calls, host, redraws, connected, themeChanged, localeChanged, events, routedChanged, announcements, contract };
 }
 function signal() {
   let ver = 0; const cbs = [];
